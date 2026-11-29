@@ -17,6 +17,7 @@ import type {
   SolvaPayClient,
 } from './types'
 import { buildPaywallGate } from './paywall-gate'
+import { generateRequestId } from './request-id'
 import { requireProductRef } from './resolve-product-ref'
 import { withRetry, createRequestDeduplicator } from './utils'
 import { SolvaPayError } from '@solvapay/core'
@@ -276,12 +277,6 @@ export class SolvaPayPaywall {
     return requireProductRef(metadata.product)
   }
 
-  private generateRequestId(): string {
-    const timestamp = Date.now()
-    const random = Math.random().toString(36).substring(2, 11)
-    return `solvapay_${timestamp}_${random}`
-  }
-
   /**
    * Pure decision routine — performs customer resolution, limits cache
    * lookup / fresh `checkLimits` fetch, and returns a `PaywallDecision`
@@ -309,7 +304,7 @@ export class SolvaPayPaywall {
     const product = this.resolveProduct(metadata)
     const usageType =
       metadata.freeLimit?.meter || metadata.meterName || metadata.usageType || 'requests'
-    const requestId = this.generateRequestId()
+    const requestId = generateRequestId()
     const startTime = Date.now()
 
     const inputCustomerRef = getCustomerRef
@@ -679,7 +674,7 @@ export class SolvaPayPaywall {
           const errorMessage = error instanceof Error ? error.message : String(error)
           if (!(error instanceof SolvaPayError && error.status === 404)) {
             // Unexpected error - log but continue to fallback behavior
-            this.log(`⚠️  Error looking up customer by externalRef: ${errorMessage}`)
+            console.warn(`⚠️  Error looking up customer by externalRef: ${errorMessage}`)
           }
         }
       }
@@ -754,7 +749,7 @@ export class SolvaPayPaywall {
                 return searchResult.customerRef
               }
             } catch (lookupError: unknown) {
-              this.log(
+              console.warn(
                 `⚠️ Failed to lookup existing customer by externalRef after 409:`,
                 lookupError instanceof Error ? lookupError.message : lookupError,
               )
@@ -784,7 +779,7 @@ export class SolvaPayPaywall {
                   try {
                     await this.apiClient.updateCustomer(byEmail.customerRef, { externalRef })
                   } catch (backfillError: unknown) {
-                    this.log(
+                    console.warn(
                       `⚠️ Failed to backfill externalRef on ${byEmail.customerRef}:`,
                       backfillError instanceof Error ? backfillError.message : backfillError,
                     )
@@ -794,7 +789,7 @@ export class SolvaPayPaywall {
                 return byEmail.customerRef
               }
             } catch (emailLookupError: unknown) {
-              this.log(
+              console.warn(
                 `⚠️ Email lookup failed after customer conflict for ${customerRef}:`,
                 emailLookupError instanceof Error ? emailLookupError.message : emailLookupError,
               )
@@ -826,7 +821,7 @@ export class SolvaPayPaywall {
               )
               return retryRef
             } catch (retryError: unknown) {
-              this.log(
+              console.warn(
                 `⚠️ Retry create customer with generated email failed for ${customerRef}:`,
                 retryError instanceof Error ? retryError.message : retryError,
               )
