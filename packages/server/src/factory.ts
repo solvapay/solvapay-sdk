@@ -163,8 +163,9 @@ export interface PayableGateOptions {
   /**
    * Resolve the customer ref from the incoming request. Without it, the
    * customer comes from a verified bearer token, or from `x-customer-ref`
-   * only with `SOLVAPAY_AUTH_TRUST_GATEWAY=true`; otherwise the request is
-   * anonymous. Use it for your own sessions, signed cookies or API keys.
+   * only with `SOLVAPAY_AUTH_TRUST_GATEWAY=true`. A request with none of these
+   * has no customer and is refused (401, `identity_required`). Use it for your
+   * own sessions, signed cookies or API keys.
    */
   getCustomerRef?: (req: Request) => string | Promise<string>
   /**
@@ -483,7 +484,7 @@ export interface SolvaPay {
    * Call this after the client has confirmed the payment intent.
    *
    * @param params - Payment processing parameters
-   * @param params.paymentIntentId - Processor payment ID from client confirmation
+   * @param params.paymentIntentId - The intent id from client confirmation
    * @param params.productRef - Product reference
    * @param params.customerRef - Customer reference
    * @param params.planRef - Optional plan reference (if not in payment intent)
@@ -887,9 +888,9 @@ export function createSolvaPay(config?: CreateSolvaPayConfig): SolvaPay {
       apiBaseUrl: resolvedConfig.apiBaseUrl,
     })
 
-  // Create paywall instance with debug flag controlled by environment variable
+  // Debug logging follows the paywall's own default, like the API client:
+  // on only when SOLVAPAY_DEBUG is "true".
   const paywall = new SolvaPayPaywall(apiClient, {
-    debug: process.env.SOLVAPAY_DEBUG !== 'false',
     limitsCacheTTL: resolvedConfig.limitsCacheTTL,
   })
 
@@ -1231,10 +1232,11 @@ export function createSolvaPay(config?: CreateSolvaPayConfig): SolvaPay {
 
 /**
  * Who a `payable.gate(req)` call is for. `options.getCustomerRef(req)` wins
- * (trimmed; empty means anonymous); otherwise `identifyRequest`: a verified
- * bearer token, `x-customer-ref` behind a trusted gateway, or anonymous.
+ * (trimmed; empty means no customer); otherwise `identifyRequest`: a verified
+ * bearer token, `x-customer-ref` behind a trusted gateway, or no customer.
  * Throws a 401 `SolvaPayError` for an unverifiable token or an untrusted
- * `x-customer-ref`.
+ * `x-customer-ref`; the paywall refuses a request with no customer
+ * (`identity_required`).
  */
 async function identifyGateRequest(
   req: Request,
