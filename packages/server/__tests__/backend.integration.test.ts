@@ -402,7 +402,9 @@ describeIntegration('Backend Integration - Real API with Isolated Product & Plan
         productRef: defaultProduct.reference,
         planRef: defaultPlan.reference,
       })
-      const httpHandler = payable.http(createTask)
+      // The merchant names the customer from its own verified auth; a bare
+      // x-customer-ref header is refused unless a trusted gateway sets it.
+      const httpHandler = payable.http(createTask, { getCustomerRef: () => testCustomerRef })
       const customerRef = await solvaPay.ensureCustomer(testCustomerRef)
       const limits = await apiClient.checkLimits({
         customerRef,
@@ -414,7 +416,7 @@ describeIntegration('Backend Integration - Real API with Isolated Product & Plan
 
       const mockReq = {
         body: { title: 'HTTP Handler Test' },
-        headers: { 'x-customer-ref': testCustomerRef },
+        headers: {},
       }
       const mockReply = { code: (statusCode: number) => mockReply }
 
@@ -478,7 +480,7 @@ describeIntegration('Backend Integration - Real API with Isolated Product & Plan
         productRef: defaultProduct.reference,
         planRef: defaultPlan.reference,
       })
-      const nextHandler = payable.next(createTask)
+      const nextHandler = payable.next(createTask, { getCustomerRef: () => testCustomerRef })
       const customerRef = await solvaPay.ensureCustomer(testCustomerRef)
       const limits = await apiClient.checkLimits({
         customerRef,
@@ -489,10 +491,7 @@ describeIntegration('Backend Integration - Real API with Isolated Product & Plan
 
       const mockRequest = new Request('http://localhost:3000/api/test', {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-customer-ref': testCustomerRef,
-        },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ title: 'Next.js Handler Test' }),
       })
 
