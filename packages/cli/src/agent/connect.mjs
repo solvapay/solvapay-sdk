@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process'
 import { addToClaudeCode, claudeCode, mcpAddedLines } from './agents/claude-code.mjs'
 import { hermes } from './agents/hermes.mjs'
+import { openbot } from './agents/openbot.mjs'
 import { dropPending, keyPath, readKey, readPending, saveKey, savePending } from './key-store.mjs'
 
 export { keyEnvName, saveForHermes, serverName } from './agents/hermes.mjs'
@@ -16,10 +17,10 @@ const SETTLE_MS = 15_000
  * `claude` is Claude Code, the Claude a terminal reaches; another Claude host
  * would get its own name.
  */
-const CLIENTS = { claude: claudeCode, hermes }
+const CLIENTS = { claude: claudeCode, hermes, openbot }
 
 /** Flags that take no value. */
-const SWITCHES = new Set(['new', 'add-mcp'])
+const SWITCHES = new Set(['new', 'add-mcp', 'no-browser'])
 
 /** `--name value` pairs, switches and positional arguments; everything after `--` is the agent's own. */
 export function parseArgs(argv) {
@@ -283,7 +284,7 @@ async function waitForApproval(state, deadline, sleep) {
  * merchant, checks the key still works, then starts the agent paying with it.
  * Status goes to stderr, so the agent's own output stays clean on stdout.
  */
-async function launch({ positional, flags, rest }, env, say, sleep, run) {
+async function launch({ positional, flags, rest }, env, say, sleep, run, exec, open) {
   const [name, merchant] = positional
   const agent = CLIENTS[name]
   if (!agent) throw new Error(`launch needs the agent, one of: ${Object.keys(CLIENTS).join(', ')} (got ${name ?? 'nothing'})`)
@@ -347,11 +348,20 @@ async function launch({ positional, flags, rest }, env, say, sleep, run) {
     modelUrl,
     model,
     args: rest,
+    flags,
+    exec,
   })
   // Another way to run the same agent, e.g. a sandbox wrapper; its arguments are the agent's.
   if (env.SOLVAPAY_AGENT_BIN) started.command = env.SOLVAPAY_AGENT_BIN
   say(`Starting ${agent.displayName} on ${modelUrl} with ${model}, paid by agent ${saved.agentRef} through SolvaPay…`)
-  const exitCode = await run(started)
+  for (const note of started.notes ?? []) say(note)
+  // An agent that serves a page (OpenBot) opens it once it answers, while it runs.
+  const stopped = new AbortController()
+  const running = run(started)
+  const opening = started.whenStarted?.({ say, signal: stopped.signal, sleep, open })
+  const exitCode = await running
+  stopped.abort()
+  await opening
   // The merchant completes a call after its answer ends, which can be after the agent exits.
   const deadline = Date.now() + SETTLE_MS
   let spent = await spendSince(base, saved.agentKey, startedAt, keyPath(env, providerRef))
@@ -410,14 +420,37 @@ async function spendSince(base, agentKey, since, file) {
   return JSON.parse(text)
 }
 
-/** Starts the agent attached to this terminal and resolves with its exit code. */
+/**
+ * Starts the agent attached to this terminal and resolves with its exit code.
+ * Ctrl-C reaches the agent from the terminal; this process ignores it while
+ * the agent runs, so the session's spend is still shown after it stops.
+ */
 function runAttached({ command, args, env }) {
   return new Promise((resolve, reject) => {
+    const ignore = () => {}
+    process.on('SIGINT', ignore)
+    const done = () => process.off('SIGINT', ignore)
     const child = spawn(command, args, { env, stdio: 'inherit' })
-    child.on('error', error =>
-      reject(error.code === 'ENOENT' ? new Error(`${command} is not installed or not on PATH`) : error),
-    )
-    child.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)))
+    child.on('error', error => {
+      done()
+      reject(error.code === 'ENOENT' ? new Error(`${command} is not installed or not on PATH`) : error)
+    })
+    child.on('exit', (code, signal) => {
+      done()
+      resolve(code ?? (signal ? 1 : 0))
+    })
+  })
+}
+
+/** Starts a command that opens something (the browser) and resolves whether it started. */
+function openWith(command, args) {
+  return new Promise(resolve => {
+    const child = spawn(command, args, { stdio: 'ignore', detached: true })
+    child.on('error', () => resolve(false))
+    child.on('spawn', () => {
+      child.unref()
+      resolve(true)
+    })
   })
 }
 
@@ -437,8 +470,9 @@ function runCaptured(command, args, env) {
 
 const USAGE = [
   'Usage:',
-  '  solvapay launch <claude|hermes> <merchant launch name or providerRef> [--model-url <anthropic-compatible url>] [--model <id>] [--api <url>] [--name <name>] [-- <agent args>]',
-  '  solvapay connect <merchant launch name or providerRef> --client <claude|hermes> [--name <name>] [--api <url>] [--mcp-url <url>] [--model-url <anthropic-compatible url> --model <id>] [--add-mcp] [--timeout <seconds>] [--new]',
+  '  solvapay launch <claude|hermes|openbot> <merchant launch name or providerRef> [--model-url <anthropic-compatible url>] [--model <id>] [--api <url>] [--name <name>] [-- <agent args>]',
+  '      openbot runs OpenBot in Docker at http://localhost:3001: [--port <port>] [--data <docker volume>] [--no-browser]. It needs CopilotKit Intelligence (local or managed).',
+  '  solvapay connect <merchant launch name or providerRef> --client <claude|hermes|openbot> [--name <name>] [--api <url>] [--mcp-url <url>] [--model-url <anthropic-compatible url> --model <id>] [--add-mcp] [--timeout <seconds>] [--new]',
   '      Run it again until it says connected: the first run asks the owner, a later one waits for their answer.',
   "      --add-mcp (with --client claude) adds the merchant's MCP server to Claude Code at user scope, paying with the key.",
 ].join('\n')
@@ -450,10 +484,11 @@ export async function main(argv, deps = {}) {
   const sleep = deps.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)))
   const run = deps.run ?? runAttached
   const exec = deps.exec ?? runCaptured
+  const open = deps.open ?? openWith
   // How the agent runs this CLI again, in the commands it prints: the preview build says so.
   const npx = deps.npx ?? 'npx solvapay'
   const [command, ...rest] = argv
-  if (command === 'launch') return launch(parseArgs(rest), env, say, sleep, run)
+  if (command === 'launch') return launch(parseArgs(rest), env, say, sleep, run, exec, open)
   if (command === 'connect') return connect(parseArgs(rest), env, out, sleep, exec, npx)
   out(USAGE)
   return 64

@@ -6,6 +6,10 @@ export interface LauncherDeps {
   say?: (text: string) => void
   sleep?: (ms: number) => Promise<void>
   run?: (command: string, args: string[], env: Record<string, string | undefined>, cwd?: string) => Promise<number>
+  /** Runs a command to its end, for checks such as `docker info`. */
+  exec?: (command: string, args: string[], env: Record<string, string | undefined>) => Promise<{ code: number; output: string }>
+  /** Starts the command that opens the browser; resolves whether it started. */
+  open?: (command: string, args: string[]) => Promise<boolean>
   /** How the printed commands run this CLI again, e.g. `npx solvapay@preview`; `npx solvapay` by default. */
   npx?: string
 }
