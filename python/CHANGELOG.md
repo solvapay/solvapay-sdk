@@ -1,5 +1,15 @@
 # @solvapay/python
 
+## 0.2.0
+
+### Minor Changes
+
+- ea6c02e: The payment intent's id is now `intentId`, as the platform and the TypeScript SDK name it. The generated API clients follow the platform (`SdkPaymentIntentResponse` and `SdkPaymentIntentListItem` carry `intentId`, `SdkMerchantResponseDto` no longer has `statementDescriptor`), and the `create_payment_intent` MCP tool and the `create-payment-intent` and `create-topup-payment-intent` web routes answer `intentId` instead of `processorPaymentId`. The 0.1.1 Python model required `processorPaymentId`, so `create_payment_intent` failed validation against the new API. Adopts the 5 re-recorded payment intent cases.
+
+### Patch Changes
+
+- e87c7aa: `Paywall.decide()` refuses a call whose customer is empty or `"anonymous"` with `identity_required` (401) before calling SolvaPay, on paid checks as it already did on free allowances. Before, `"anonymous"` was sent to the API, which has no such customer and answered 404. Matches the TypeScript SDK.
+
 ## 0.1.2
 
 ### Patch Changes
