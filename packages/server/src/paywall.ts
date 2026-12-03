@@ -282,6 +282,9 @@ export class SolvaPayPaywall {
    * lookup / fresh `checkLimits` fetch, and returns a `PaywallDecision`
    * describing whether the handler should run.
    *
+   * Throws `identity_required` (401) before any API call when the caller
+   * has no customer (empty or `'anonymous'`).
+   *
    * Side effects kept in lockstep with the legacy `protect()` path:
    *  - creates the backend customer on first use (`ensureCustomer`),
    *  - updates the limits cache (consume-one-unit bookkeeping), and
@@ -308,14 +311,14 @@ export class SolvaPayPaywall {
       ? getCustomerRef(args)
       : args.auth?.customer_ref || 'anonymous'
 
-    if (metadata.freeLimit) {
-      const resolved = typeof inputCustomerRef === 'string' ? inputCustomerRef.trim() : ''
-      if (!resolved || resolved === 'anonymous') {
-        throw new SolvaPayError('identity required', {
-          status: 401,
-          code: 'identity_required',
-        })
-      }
+    // Every check needs a customer the API knows. An unidentified caller is
+    // refused here, before any API call: there is no shared anonymous bucket.
+    const resolved = typeof inputCustomerRef === 'string' ? inputCustomerRef.trim() : ''
+    if (!resolved || resolved === 'anonymous') {
+      throw new SolvaPayError('identity required', {
+        status: 401,
+        code: 'identity_required',
+      })
     }
 
     let backendCustomerRef: string
@@ -671,7 +674,7 @@ export class SolvaPayPaywall {
           const errorMessage = error instanceof Error ? error.message : String(error)
           if (!(error instanceof SolvaPayError && error.status === 404)) {
             // Unexpected error - log but continue to fallback behavior
-            this.log(`⚠️  Error looking up customer by externalRef: ${errorMessage}`)
+            console.warn(`⚠️  Error looking up customer by externalRef: ${errorMessage}`)
           }
         }
       }
@@ -746,7 +749,7 @@ export class SolvaPayPaywall {
                 return searchResult.customerRef
               }
             } catch (lookupError: unknown) {
-              this.log(
+              console.warn(
                 `⚠️ Failed to lookup existing customer by externalRef after 409:`,
                 lookupError instanceof Error ? lookupError.message : lookupError,
               )
@@ -776,7 +779,7 @@ export class SolvaPayPaywall {
                   try {
                     await this.apiClient.updateCustomer(byEmail.customerRef, { externalRef })
                   } catch (backfillError: unknown) {
-                    this.log(
+                    console.warn(
                       `⚠️ Failed to backfill externalRef on ${byEmail.customerRef}:`,
                       backfillError instanceof Error ? backfillError.message : backfillError,
                     )
@@ -786,7 +789,7 @@ export class SolvaPayPaywall {
                 return byEmail.customerRef
               }
             } catch (emailLookupError: unknown) {
-              this.log(
+              console.warn(
                 `⚠️ Email lookup failed after customer conflict for ${customerRef}:`,
                 emailLookupError instanceof Error ? emailLookupError.message : emailLookupError,
               )
@@ -818,7 +821,7 @@ export class SolvaPayPaywall {
               )
               return retryRef
             } catch (retryError: unknown) {
-              this.log(
+              console.warn(
                 `⚠️ Retry create customer with generated email failed for ${customerRef}:`,
                 retryError instanceof Error ? retryError.message : retryError,
               )
