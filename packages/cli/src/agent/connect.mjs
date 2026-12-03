@@ -357,11 +357,15 @@ async function launch({ positional, flags, rest }, env, say, sleep, run, exec, o
   for (const note of started.notes ?? []) say(note)
   // An agent that serves a page (OpenBot) opens it once it answers, while it runs.
   const stopped = new AbortController()
-  const running = run(started)
   const opening = started.whenStarted?.({ say, signal: stopped.signal, sleep, open })
-  const exitCode = await running
-  stopped.abort()
-  await opening
+  let exitCode
+  try {
+    exitCode = await run(started)
+  } finally {
+    // Also when the agent failed to start: stop waiting for it to answer.
+    stopped.abort()
+    await opening
+  }
   // The merchant completes a call after its answer ends, which can be after the agent exits.
   const deadline = Date.now() + SETTLE_MS
   let spent = await spendSince(base, saved.agentKey, startedAt, keyPath(env, providerRef))

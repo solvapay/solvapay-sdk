@@ -129,7 +129,8 @@ function readPort(flags) {
 /** The command that opens the default browser at `url` on this system. */
 function browserCommand(url) {
   if (process.platform === 'darwin') return ['open', [url]]
-  if (process.platform === 'win32') return ['cmd', ['/c', 'start', '""', url]]
+  // Not `cmd /c start`: cmd would split the address at its `&`.
+  if (process.platform === 'win32') return ['rundll32', ['url.dll,FileProtocolHandler', url]]
   return ['xdg-open', [url]]
 }
 
