@@ -451,6 +451,132 @@ describe('launch openbot', () => {
     })
   })
 
+  describe('--bot', () => {
+    const BOT_PROV = 'prov_SKARGARD1'
+    const BOT_URL = 'http://localhost:3160/agent'
+    let openbotCalls: { method: string; path: string; headers: Headers; body?: Record<string, unknown> }[]
+    let botsInOpenBot: Record<string, unknown>[]
+    let refuseWrite: boolean
+
+    beforeEach(() => {
+      openbotCalls = []
+      botsInOpenBot = []
+      refuseWrite = false
+      // The Bot's merchant is connected second, with a key of its own.
+      claims.push(
+        { status: 'approved', agentKey: 'agk_BOT_SECRET', agentRef: 'agt_BOT01', providerRef: BOT_PROV, merchantName: 'Skärgård Guide' },
+      )
+      const solvapay = globalThis.fetch
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        const address = new URL(String(url))
+        if (address.host === `127.0.0.1:${port}` && address.pathname !== '/health') {
+          const call = {
+            method: init?.method ?? 'GET',
+            path: `${address.pathname}${address.search}`,
+            headers: new Headers(init?.headers),
+            ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}),
+          }
+          openbotCalls.push(call)
+          if (address.pathname === '/api/install/enter') {
+            return new Response(null, { status: 302, headers: [['location', '/'], ['set-cookie', 'openbot_session=s3ss10n; Path=/; HttpOnly']] })
+          }
+          if (call.headers.get('cookie') !== 'openbot_session=s3ss10n') return Response.json({ error: { message: 'Sign in first.' } }, { status: 401 })
+          if (address.pathname === '/api/v2/organizations/default/bots' && call.method === 'GET') {
+            return Response.json({ bots: botsInOpenBot, nextCursor: null })
+          }
+          if (refuseWrite) return Response.json({ error: { message: 'The address did not answer.' } }, { status: 422 })
+          return Response.json({ id: 'agent_new' }, { status: call.method === 'POST' ? 201 : 200 })
+        }
+        if (address.pathname.endsWith('/agent/spend') && new Headers(init?.headers).get('authorization') === 'Bearer agk_BOT_SECRET') {
+          return Response.json({ agentRef: 'agt_BOT01', providerRef: BOT_PROV, since: 'x', calls: 3, inFlight: 0, spent: { amount: '0.15', currency: 'USD' } })
+        }
+        return solvapay(url, init)
+      })
+    })
+
+    const BOT_FLAGS = ['--bot', BOT_PROV, '--bot-url', BOT_URL, '--bot-title', '$0.05 an answer, paid with SolvaPay', '--no-browser']
+
+    it("connects the Bot's merchant too, then adds its agent to OpenBot with that key as the Bot's header", async () => {
+      expect(await launchOpenbot(BOT_FLAGS)).toBe(0)
+
+      expect(opened).toEqual([
+        { providerRef: PROV, name: 'OpenBot', client: 'openbot' },
+        { providerRef: BOT_PROV, name: 'OpenBot', client: 'openbot' },
+      ])
+      const kept = JSON.parse(await readFile(secretsPath(env, 'openbot-data'), 'utf8'))
+      expect(openbotCalls.map(c => `${c.method} ${c.path.split('?')[0]}`)).toEqual([
+        'GET /api/install/enter',
+        'GET /api/v2/organizations/default/bots',
+        'POST /api/v2/organizations/default/bots',
+      ])
+      expect(openbotCalls[0].path).toBe(`/api/install/enter?token=${encodeURIComponent(kept.installToken)}&to=/`)
+      const create = openbotCalls[2]
+      expect(create.body).toEqual({
+        name: 'Skärgård Guide',
+        title: '$0.05 an answer, paid with SolvaPay',
+        roleDescription: "Skärgård Guide's own agent. Each answer is paid with your SolvaPay agent key, within the budget you set.",
+        visibility: 'private',
+        // The Bot on this machine, as OpenBot's container reaches it.
+        endpoint: 'http://host.docker.internal:3160/agent',
+        auth: { value: 'Bearer agk_BOT_SECRET' },
+      })
+      expect(create.headers.get('origin')).toBe(`http://localhost:${port}`)
+      expect(create.headers.get('idempotency-key')).toMatch(/^[0-9a-f-]{36}$/)
+
+      // The Bot's key goes only in that request: not to Docker, not on screen.
+      const [docker] = started
+      expect(JSON.stringify(docker)).not.toContain('agk_BOT_SECRET')
+      expect(said.join('\n')).not.toContain('agk_BOT_SECRET')
+      expect(said.join('\n')).toContain(
+        'Added the Bot "Skärgård Guide" in OpenBot at http://host.docker.internal:3160/agent, paid by agent agt_BOT01 through SolvaPay.',
+      )
+      expect(said.slice(-2)).toEqual([
+        'This session: 2 paid calls, 0.0042 USD, paid by agent agt_CLAUDE01 through SolvaPay.',
+        "Skärgård Guide's Bot: 3 paid calls, 0.15 USD, paid by agent agt_BOT01 through SolvaPay.",
+      ])
+    })
+
+    it('changes the Bot it added before, so launching again keeps one Bot with the current key', async () => {
+      botsInOpenBot = [
+        { id: 'agent_other', name: 'Skärgård Guide', mine: false },
+        { id: 'agent_ours', name: 'Skärgård Guide', mine: true },
+      ]
+      await launchOpenbot(BOT_FLAGS)
+      const write = openbotCalls.at(-1)!
+      expect(`${write.method} ${write.path}`).toBe('PATCH /api/v2/organizations/default/bots/agent_ours')
+      expect(write.body?.auth).toEqual({ value: 'Bearer agk_BOT_SECRET' })
+      expect(said.join('\n')).toContain('Updated the Bot "Skärgård Guide" in OpenBot')
+    })
+
+    it('says so when OpenBot refuses the Bot, and keeps OpenBot running', async () => {
+      refuseWrite = true
+      expect(await launchOpenbot(BOT_FLAGS)).toBe(0)
+      expect(said.join('\n')).toContain(
+        'Could not add the Bot "Skärgård Guide" to OpenBot: OpenBot refused the Bot at http://host.docker.internal:3160/agent (422: The address did not answer.). Is Skärgård Guide\'s agent running?',
+      )
+      expect(said.join('\n')).not.toContain('agk_BOT_SECRET')
+      expect(said.at(-1)).toContain("Skärgård Guide's Bot: 3 paid calls")
+    })
+
+    it('refuses a --bot it cannot carry out before connecting or starting anything', async () => {
+      await expect(launchOpenbot(['--bot', BOT_PROV])).rejects.toThrow(`--bot needs --bot-url <the Bot's AG-UI address>: ${BOT_PROV}'s agent is not in the catalog`)
+      await expect(launchOpenbot(['--bot-url', BOT_URL])).rejects.toThrow('--bot-url goes with --bot')
+      await expect(launchOpenbot(['--bot', BOT_PROV, '--bot-url', 'ftp://host/agent'])).rejects.toThrow('--bot-url must be an http or https address')
+      await expect(
+        main(['launch', 'claude', PROV, '--api', API, '--bot', BOT_PROV, '--bot-url', BOT_URL], { env, say: () => undefined }),
+      ).rejects.toThrow('--bot adds a paid Bot to OpenBot, so it goes with launch openbot (got launch claude)')
+      expect(opened).toEqual([])
+      expect(started).toEqual([])
+    })
+
+    it('refuses the merchant OpenBot already pays as the Bot', async () => {
+      await expect(launchOpenbot(['--bot', PROV, '--bot-url', BOT_URL])).rejects.toThrow(
+        `--bot names ${PROV}, the merchant OpenBot already pays for its model`,
+      )
+      expect(started).toEqual([])
+    })
+  })
+
   it('rewrites only addresses on this machine for the container', () => {
     expect(fromContainer('http://localhost:3040/v3/compat')).toBe('http://host.docker.internal:3040/v3/compat')
     expect(fromContainer('http://127.0.0.1:62804')).toBe('http://host.docker.internal:62804')

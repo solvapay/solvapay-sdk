@@ -3,7 +3,7 @@
 // nothing is written to OpenBot's own settings. What a launch keeps is the
 // database volume and, beside it, the two random values OpenBot needs to read
 // that database again (`~/.solvapay/openbot/<volume>.json`, mode 600).
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
@@ -126,6 +126,80 @@ function readPort(flags) {
   return port
 }
 
+/** OpenBot's one organization in single-user mode. */
+const ORGANIZATION = 'default'
+
+/**
+ * Signs in to the OpenBot on `port` with its install token, as the browser
+ * does, and gives back the headers its API takes from that session.
+ */
+async function openbotSession(port, installToken, fetchImpl) {
+  const signIn = await fetchImpl(
+    `http://127.0.0.1:${port}/api/install/enter?token=${encodeURIComponent(installToken)}&to=/`,
+    { redirect: 'manual' },
+  )
+  const cookie = signIn.headers
+    .getSetCookie()
+    .map(line => line.split(';')[0])
+    .join('; ')
+  if (!cookie) throw new Error(`OpenBot did not sign in with its install token (${signIn.status})`)
+  return { cookie, origin: `http://localhost:${port}` }
+}
+
+/** What OpenBot said when it refused, without anything this launch sent. */
+async function refusal(response) {
+  const text = await response.text()
+  let message
+  try {
+    const body = JSON.parse(text)
+    message = body?.error?.message ?? body?.message
+  } catch {
+    // Not JSON: the status says enough.
+  }
+  return `${response.status}${typeof message === 'string' ? `: ${message.slice(0, 300)}` : ''}`
+}
+
+/**
+ * Adds the merchant's agent to OpenBot as a private Bot at its AG-UI address,
+ * with `Bearer <agent key>` as the header OpenBot sends on every run. The key
+ * goes only in this request's body, to OpenBot on this machine, which stores
+ * it encrypted. A Bot of that name the user already has is changed instead,
+ * so launching again keeps one Bot with the current key.
+ */
+export async function addPaidBot({ port, installToken, bot, fetchImpl = fetch }) {
+  const session = await openbotSession(port, installToken, fetchImpl)
+  const base = `http://127.0.0.1:${port}/api/v2/organizations/${ORGANIZATION}/bots`
+  const headers = { cookie: session.cookie, origin: session.origin }
+
+  let existing
+  let cursor
+  do {
+    const page = await fetchImpl(`${base}?limit=100${cursor ? `&cursor=${cursor}` : ''}`, { headers })
+    if (!page.ok) throw new Error(`OpenBot did not list its Bots (${await refusal(page)})`)
+    const { bots, nextCursor } = await page.json()
+    existing = bots.find(b => b.mine && b.name === bot.merchantName)
+    cursor = nextCursor
+  } while (!existing && cursor)
+
+  const fields = {
+    name: bot.merchantName,
+    title: bot.title ?? 'Paid with SolvaPay',
+    roleDescription: `${bot.merchantName}'s own agent. Each answer is paid with your SolvaPay agent key, within the budget you set.`,
+    visibility: 'private',
+    endpoint: fromContainer(bot.url),
+    auth: { value: `Bearer ${bot.agentKey}` },
+  }
+  const write = await fetchImpl(existing ? `${base}/${encodeURIComponent(existing.id)}` : base, {
+    method: existing ? 'PATCH' : 'POST',
+    headers: { ...headers, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+    body: JSON.stringify(fields),
+  })
+  if (!write.ok) {
+    throw new Error(`OpenBot refused the Bot at ${fields.endpoint} (${await refusal(write)}). Is ${bot.merchantName}'s agent running?`)
+  }
+  return { changed: Boolean(existing), endpoint: fields.endpoint }
+}
+
 /** The command that opens the default browser at `url` on this system. */
 function browserCommand(url) {
   if (process.platform === 'darwin') return ['open', [url]]
@@ -147,7 +221,7 @@ export const openbot = {
    * Bot and built-in agent, Intelligence, and its own two keys. Checks first
    * what it cannot supply (Docker, Intelligence, a free port).
    */
-  async launch({ env, modelUrl, model, agentKey, args, flags, exec, cwd = process.cwd() }) {
+  async launch({ env, modelUrl, model, agentKey, args, flags, exec, bot, cwd = process.cwd() }) {
     const port = readPort(flags)
     const volume = flags.data ?? DEFAULT_VOLUME
     const docker = await exec('docker', ['info', '--format', '{{.ServerVersion}}'], env).catch(error => ({
@@ -222,6 +296,17 @@ export const openbot = {
             return
           }
           await sleep(1000)
+        }
+        if (bot) {
+          // Said, not thrown: OpenBot is running, and the launch still shows the spend when it stops.
+          try {
+            const added = await addPaidBot({ port, installToken: secrets.installToken, bot, fetchImpl })
+            say(
+              `${added.changed ? 'Updated' : 'Added'} the Bot "${bot.merchantName}" in OpenBot at ${added.endpoint}, paid by agent ${bot.agentRef} through SolvaPay.`,
+            )
+          } catch (error) {
+            say(`Could not add the Bot "${bot.merchantName}" to OpenBot: ${error.message}`)
+          }
         }
         if (flags['no-browser']) {
           say(`OpenBot is ready at ${local}. Its sign-in link holds the install token in ${secrets.path}.`)
