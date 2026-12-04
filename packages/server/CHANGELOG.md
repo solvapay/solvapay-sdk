@@ -1,5 +1,30 @@
 # @solvapay/server changelog
 
+## 2.14.0
+
+### Minor Changes
+
+- ef1058b: The payment intent's id is now `intentId`, as the platform names it. `processorPaymentId` is gone from the API (`SdkPaymentIntentResponse`, `SdkPaymentIntentListItem` and the `{intentId}` path parameter of `/process` and `/business-details`), from what `createPaymentIntentCore` and `createTopupPaymentIntentCore` return, and from `PaymentIntentResult`, `TopupPaymentResult`, `useCheckout` and `useTopup` in `@solvapay/react`. The `create_payment_intent` MCP tool answers `intentId` too. Read `intentId` wherever you read `processorPaymentId`.
+
+  The generated types also drop `statementDescriptor` from `SdkMerchantResponseDto`, as the platform no longer returns it.
+
+### Patch Changes
+
+- 2192cef: A paid call with no customer is now refused before SolvaPay is called. Before, the SDK sent `customerRef: "anonymous"` to the API, which has no such customer and answered 404 `Customer not found: anonymous`, so the call failed late with a 500 or an error result.
+  - `decide()`, `payable.http`, `payable.next`, `payable.gate` and `payable.mcp` throw or answer 401 `identity_required` when the customer is empty or `"anonymous"`. Free allowances already did.
+  - `payable.http` and `payable.next` now answer `identity_required` with 401, not 500. This also changes the status free allowances got.
+  - `registerPayable` refuses a call with no signed-in customer the way `registerFree` does: `Unauthorized`, 401, `customer_ref missing from MCP auth context`.
+  - The `get_user_info`, upgrade and manage-account virtual tools return `identity required` instead of calling the API for `"anonymous"`.
+
+  A test or stub client that relied on calls with no customer reaching the handler now gets the 401.
+
+- 85e3c61: A paywall request id always ends in nine random characters, drawn from Web Crypto as the Go and Python SDKs draw theirs. Now and then it had fewer: `Math.random().toString(36)` can come out short.
+- d361c25: `createSolvaPay` no longer logs paywall debug output by default. Debug logging is on only when `SOLVAPAY_DEBUG` is `"true"`, the same rule the API client and `SolvaPayPaywall` already followed. Before, an unset `SOLVAPAY_DEBUG` turned it on for the paywall that `createSolvaPay` builds. Set `SOLVAPAY_DEBUG=true` to keep the logs.
+
+  Customer lookups and retries that fail and are worked around (a failed lookup by `externalRef`, a failed lookup or retry after a create conflict, a failed `externalRef` backfill) now always print a `console.warn`, so turning debug off can't hide them.
+
+- cc8653a: Node scripts, CLIs and jobs now exit after a customer lookup. The customer-lookup cache's cleanup timer no longer keeps the process alive.
+
 ## 2.13.0
 
 ### Minor Changes

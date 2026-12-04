@@ -1,5 +1,13 @@
 # create-solvapay
 
+## 0.9.3
+
+### Patch Changes
+
+- 2743466: New MCP projects start on the SDK released with it: `@solvapay/server` 2.13.0.
+- Updated dependencies [4a9e12d]
+  - @solvapay/init@0.6.2
+
 ## 0.9.2
 
 ### Patch Changes

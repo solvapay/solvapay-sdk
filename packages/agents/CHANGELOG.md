@@ -1,5 +1,18 @@
 # @solvapay/agents
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [4a9e12d]
+- Updated dependencies [ef1058b]
+- Updated dependencies [2192cef]
+- Updated dependencies [85e3c61]
+- Updated dependencies [d361c25]
+- Updated dependencies [cc8653a]
+  - solvapay@1.5.2
+  - @solvapay/server@2.14.0
+
 ## 0.1.2
 
 ### Patch Changes
