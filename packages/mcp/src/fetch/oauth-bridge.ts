@@ -53,8 +53,24 @@ function upstreamUnreachable(req: Request): Response {
   return new Response(JSON.stringify({ error: 'upstream_unreachable' }), { status: 502, headers })
 }
 
+/**
+ * Headers that describe how the upstream bytes travelled, not the body we
+ * hand on. `fetch` has already decoded a gzipped body, so keeping
+ * `content-encoding: gzip` (and the compressed `content-length`) would make a
+ * Node adapter that copies every header send plain JSON labelled as gzip, and
+ * the MCP client would fail to read the token. The host's server sets its own
+ * framing headers.
+ */
+const UPSTREAM_ONLY_HEADERS = [
+  'content-encoding',
+  'content-length',
+  'transfer-encoding',
+  'connection',
+]
+
 function corsResponse(req: Request, response: Response): Response {
   const headers = new Headers(response.headers)
+  for (const name of UPSTREAM_ONLY_HEADERS) headers.delete(name)
   applyNativeCors(req.headers, headers)
   return new Response(response.body, { status: response.status, headers })
 }
