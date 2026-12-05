@@ -403,6 +403,12 @@ export interface SolvaPayClient {
     },
   ): Promise<components['schemas']['SdkPaymentIntentResponse']>
 
+  // GET: /v1/sdk/payment-intents/{reference}
+  getPaymentIntent?(params: {
+    /** The intent's reference, or its id on the payment provider. */
+    reference: string
+  }): Promise<components['schemas']['SdkPaymentIntentResponse']>
+
   // GET: /v1/sdk/purchases/{purchaseRef}
   getPurchase?(params: {
     purchaseRef: string
