@@ -664,6 +664,26 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
       return await res.json()
     },
 
+    // GET: /v1/sdk/payment-intents/{reference}
+    async getPaymentIntent(params) {
+      const url = `${base}/v1/sdk/payment-intents/${encodeURIComponent(params.reference)}`
+
+      const res = await fetch(url, { method: 'GET', headers })
+
+      if (!res.ok) {
+        const { detail, status, code } = await readApiError(res)
+        if (status === 404) {
+          throw new SolvaPayError(`Payment intent not found: ${detail}`, { status, code })
+        }
+        throw new SolvaPayError(`Get payment intent failed (${status}): ${detail}`, {
+          status,
+          code,
+        })
+      }
+
+      return await res.json()
+    },
+
     // POST: /v1/sdk/payment-intents/{paymentIntentId}/process
     async processPaymentIntent(params) {
       const url = `${base}/v1/sdk/payment-intents/${params.paymentIntentId}/process`

@@ -98,3 +98,34 @@ describe('createSolvaPayClient - createPaymentIntent', () => {
     expect(sent(fetchSpy).headers['Idempotency-Key']).toMatch(/^payment-usage_billing-/)
   })
 })
+
+describe('createSolvaPayClient - getPaymentIntent', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('GETs the intent by its encoded reference', async () => {
+    const intent = { id: 'pi_1', status: 'succeeded', amount: 500, currency: 'USD' }
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(intent), { status: 200 }))
+    const client = createSolvaPayClient({ apiKey, apiBaseUrl: baseUrl })
+
+    expect(await client.getPaymentIntent!({ reference: 'pay_1/x' })).toEqual(intent)
+    const [url, options] = fetchSpy.mock.calls[0]
+    expect(url).toBe(`${baseUrl}/v1/sdk/payment-intents/pay_1%2Fx`)
+    expect(options!.method).toBe('GET')
+  })
+
+  it('throws a not-found error with the status on 404', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'nope' }), { status: 404 }),
+    )
+    const client = createSolvaPayClient({ apiKey, apiBaseUrl: baseUrl })
+
+    await expect(client.getPaymentIntent!({ reference: 'pay_missing' })).rejects.toMatchObject({
+      message: expect.stringContaining('Payment intent not found'),
+      status: 404,
+    })
+  })
+})
