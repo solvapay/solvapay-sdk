@@ -84,6 +84,11 @@ export interface AgentMcpOptions {
   serverName: string
   serverVersion?: string
   /**
+   * The server's instructions, sent to the host in the `initialize` result:
+   * how and when to use the tools. Signed in or not, every host gets them.
+   */
+  instructions?: string
+  /**
    * Registers the merchant's tools, with `paid` for the paid ones. `call` is
    * the verified agent; it is `undefined` only when the tools are listed for a
    * host that has not signed in yet (`protectedResource` set), and then no
@@ -194,10 +199,7 @@ async function anonymous(
 ): Promise<Response | null> {
   const paidNames = new Set<string>()
   const build = () => {
-    const server = new McpServer({
-      name: options.serverName,
-      version: options.serverVersion ?? '0.1.0',
-    })
+    const server = newServer(options)
     options.freeTools?.(server)
     options.tools(server, tool => listPaidTool(server, tool, paidNames), undefined)
     return server
@@ -258,11 +260,16 @@ async function jsonRpcId(request: Request): Promise<unknown> {
   }
 }
 
+/** An empty server with the merchant's name, version and instructions. */
+function newServer(options: AgentMcpOptions): McpServer {
+  return new McpServer(
+    { name: options.serverName, version: options.serverVersion ?? '0.1.0' },
+    options.instructions ? { instructions: options.instructions } : undefined,
+  )
+}
+
 function buildServer(options: AgentMcpOptions, call: AgentRequest): McpServer {
-  const server = new McpServer({
-    name: options.serverName,
-    version: options.serverVersion ?? '0.1.0',
-  })
+  const server = newServer(options)
   options.freeTools?.(server)
   options.tools(server, tool => registerPaidTool(server, options, call, tool), call)
   return server
