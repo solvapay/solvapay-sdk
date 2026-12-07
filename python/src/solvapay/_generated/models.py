@@ -2962,7 +2962,10 @@ class UpsertInvoiceDto(BaseModel):
     issue_date: Annotated[str, Field(alias="issueDate")]
     lines: Annotated[list[Line] | None, Field(max_length=200, min_length=1)] = None
     number: Annotated[str | None, Field(max_length=40, min_length=1)] = None
-    origin: Literal["books", "checkout"] | str
+    origin: Literal["books", "checkout", "api"] | str
+    """
+    Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
+    """
     payee: Payee | None = None
     payer: Payer
     reference: Reference
@@ -3712,7 +3715,10 @@ class SdkInvoiceResponse(BaseModel):
     """
     lines: list[SdkInvoiceLine] | None = None
     number: Annotated[str | None, Field(examples=["1042"])] = None
-    origin: Literal["books", "checkout"] | str
+    origin: Literal["books", "checkout", "api"] | str
+    """
+    Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
+    """
     overdue: bool
     """
     Still outstanding after its due date

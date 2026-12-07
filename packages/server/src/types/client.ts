@@ -402,8 +402,8 @@ export interface SolvaPayClient {
   /**
    * POST /v1/sdk/invoices: records an invoice. Calling it again with the same
    * `externalRef` (an invoice from the books) or the same `idempotencyKey` (one
-   * from a checkout) returns the invoice already recorded; different content
-   * for the same invoice is refused with a 409.
+   * from a checkout or your own app, `origin: 'api'`) returns the invoice
+   * already recorded; different content for the same invoice is refused with a 409.
    */
   createInvoice?(
     params: CreateInvoiceRequest & ActingFor & { idempotencyKey?: string },
@@ -425,8 +425,9 @@ export interface SolvaPayClient {
   ): Promise<RecordInvoicePaymentResult>
 
   /**
-   * POST /v1/sdk/invoices/{ref}/issued: the books gave a checkout invoice its
-   * number. Reporting the same values again is a no-op; other values are refused.
+   * POST /v1/sdk/invoices/{ref}/issued: the books gave a checkout or API invoice
+   * its id and number. Reporting the same values again is a no-op; other values
+   * are refused.
    */
   markInvoiceIssued?(
     params: MarkInvoiceIssuedRequest & { ref: string } & ActingFor,

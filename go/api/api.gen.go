@@ -2401,6 +2401,7 @@ func (e SdkInvoicePaymentReferenceScheme) Valid() bool {
 
 // Defines values for SdkInvoiceResponseOrigin.
 const (
+	SdkInvoiceResponseOriginApi      SdkInvoiceResponseOrigin = "api"
 	SdkInvoiceResponseOriginBooks    SdkInvoiceResponseOrigin = "books"
 	SdkInvoiceResponseOriginCheckout SdkInvoiceResponseOrigin = "checkout"
 )
@@ -2408,6 +2409,8 @@ const (
 // Valid indicates whether the value is a known member of the SdkInvoiceResponseOrigin enum.
 func (e SdkInvoiceResponseOrigin) Valid() bool {
 	switch e {
+	case SdkInvoiceResponseOriginApi:
+		return true
 	case SdkInvoiceResponseOriginBooks:
 		return true
 	case SdkInvoiceResponseOriginCheckout:
@@ -3172,6 +3175,7 @@ func (e UpdateProductRequestTaxBehavior) Valid() bool {
 
 // Defines values for UpsertInvoiceDtoOrigin.
 const (
+	UpsertInvoiceDtoOriginApi      UpsertInvoiceDtoOrigin = "api"
 	UpsertInvoiceDtoOriginBooks    UpsertInvoiceDtoOrigin = "books"
 	UpsertInvoiceDtoOriginCheckout UpsertInvoiceDtoOrigin = "checkout"
 )
@@ -3179,6 +3183,8 @@ const (
 // Valid indicates whether the value is a known member of the UpsertInvoiceDtoOrigin enum.
 func (e UpsertInvoiceDtoOrigin) Valid() bool {
 	switch e {
+	case UpsertInvoiceDtoOriginApi:
+		return true
 	case UpsertInvoiceDtoOriginBooks:
 		return true
 	case UpsertInvoiceDtoOriginCheckout:
@@ -5880,7 +5886,9 @@ type SdkInvoiceResponse struct {
 	Lines    *[]SdkInvoiceLine `json:"lines,omitempty"`
 
 	// Number Example: 1042
-	Number *string                  `json:"number,omitempty"`
+	Number *string `json:"number,omitempty"`
+
+	// Origin Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
 	Origin SdkInvoiceResponseOrigin `json:"origin"`
 
 	// Overdue Still outstanding after its due date
@@ -5912,7 +5920,7 @@ type SdkInvoiceResponse struct {
 	ViewedAt *string `json:"viewedAt,omitempty"`
 }
 
-// SdkInvoiceResponseOrigin defines model for SdkInvoiceResponse.Origin.
+// SdkInvoiceResponseOrigin Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
 type SdkInvoiceResponseOrigin string
 
 // SdkInvoiceResponseStatus defines model for SdkInvoiceResponse.Status.
@@ -6832,7 +6840,9 @@ type UpsertInvoiceDto struct {
 		UnitPrice   int     `json:"unitPrice"`
 		VatRate     float32 `json:"vatRate"`
 	} `json:"lines,omitempty"`
-	Number *string                `json:"number,omitempty"`
+	Number *string `json:"number,omitempty"`
+
+	// Origin Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
 	Origin UpsertInvoiceDtoOrigin `json:"origin"`
 	Payee  *struct {
 		Accounts *[]struct {
@@ -6870,7 +6880,7 @@ type UpsertInvoiceDto struct {
 	Terms *int `json:"terms,omitempty"`
 }
 
-// UpsertInvoiceDtoOrigin defines model for UpsertInvoiceDto.Origin.
+// UpsertInvoiceDtoOrigin Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
 type UpsertInvoiceDtoOrigin string
 
 // UpsertInvoiceDtoPayeeAccountsScheme defines model for UpsertInvoiceDto.Payee.Accounts.Scheme.
