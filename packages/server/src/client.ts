@@ -170,6 +170,43 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
     Authorization: `Bearer ${opts.apiKey}`,
   }
 
+  /**
+   * One JSON call. `merchant` names a merchant the key's merchant manages, sent
+   * as the `X-SolvaPay-Merchant` header; undefined query values are left out.
+   */
+  async function call<T>(
+    operation: string,
+    method: 'GET' | 'POST' | 'PUT',
+    path: string,
+    options: {
+      merchant?: string
+      query?: Record<string, string | number | undefined>
+      body?: unknown
+      headers?: Record<string, string | undefined>
+    } = {},
+  ): Promise<T> {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(options.query ?? {})) {
+      if (value !== undefined) query.set(key, String(value))
+    }
+    const search = query.toString()
+    const extra: Record<string, string> = {}
+    if (options.merchant) extra['X-SolvaPay-Merchant'] = options.merchant
+    for (const [key, value] of Object.entries(options.headers ?? {})) {
+      if (value) extra[key] = value
+    }
+    const res = await fetch(`${base}${path}${search ? `?${search}` : ''}`, {
+      method,
+      headers: { ...headers, ...extra },
+      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    })
+    if (!res.ok) await throwApiError(operation, res)
+    return (await res.json()) as T
+  }
+
+  /** A reference as one path segment. */
+  const segment = (ref: string) => encodeURIComponent(ref)
+
   return {
     // POST: /v1/sdk/limits
     async checkLimits(params) {
@@ -355,19 +392,76 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
     },
 
     // GET: /v1/sdk/merchant
-    async getMerchant() {
-      const url = `${base}/v1/sdk/merchant`
+    async getMerchant(params) {
+      return call('Get merchant', 'GET', '/v1/sdk/merchant', { merchant: params?.merchant })
+    },
 
-      const res = await fetch(url, {
-        method: 'GET',
-        headers,
+    // PUT: /v1/sdk/merchant/payee
+    async setMerchantPayee({ merchant, ...payee }) {
+      return call('Set merchant payee', 'PUT', '/v1/sdk/merchant/payee', { merchant, body: payee })
+    },
+
+    // POST: /v1/sdk/merchants
+    async createManagedMerchant(params) {
+      return call('Create managed merchant', 'POST', '/v1/sdk/merchants', { body: params })
+    },
+
+    // GET: /v1/sdk/merchants
+    async listManagedMerchants(params) {
+      return call('List managed merchants', 'GET', '/v1/sdk/merchants', { query: params })
+    },
+
+    // GET: /v1/sdk/merchants/{ref}
+    async getManagedMerchant({ ref }) {
+      return call('Get managed merchant', 'GET', `/v1/sdk/merchants/${segment(ref)}`)
+    },
+
+    // POST: /v1/sdk/invoices
+    async createInvoice({ merchant, idempotencyKey, ...invoice }) {
+      return call('Create invoice', 'POST', '/v1/sdk/invoices', {
+        merchant,
+        body: invoice,
+        headers: { 'Idempotency-Key': idempotencyKey },
       })
+    },
 
-      if (!res.ok) {
-        await throwApiError('Get merchant', res)
-      }
+    // GET: /v1/sdk/invoices
+    async listInvoices(params) {
+      const { merchant, ...query } = params ?? {}
+      return call('List invoices', 'GET', '/v1/sdk/invoices', { merchant, query })
+    },
 
-      return res.json()
+    // GET: /v1/sdk/invoices/{ref}
+    async getInvoice({ ref, merchant }) {
+      return call('Get invoice', 'GET', `/v1/sdk/invoices/${segment(ref)}`, { merchant })
+    },
+
+    // POST: /v1/sdk/invoices/{ref}/payments
+    async recordInvoicePayment({ ref, merchant, ...payment }) {
+      return call('Record invoice payment', 'POST', `/v1/sdk/invoices/${segment(ref)}/payments`, {
+        merchant,
+        body: payment,
+      })
+    },
+
+    // POST: /v1/sdk/invoices/{ref}/issued
+    async markInvoiceIssued({ ref, merchant, ...issued }) {
+      return call('Mark invoice issued', 'POST', `/v1/sdk/invoices/${segment(ref)}/issued`, {
+        merchant,
+        body: issued,
+      })
+    },
+
+    // POST: /v1/sdk/invoices/{ref}/viewed
+    async markInvoiceViewed({ ref, merchant }) {
+      return call('Mark invoice viewed', 'POST', `/v1/sdk/invoices/${segment(ref)}/viewed`, {
+        merchant,
+      })
+    },
+
+    // POST: /v1/sdk/invoices/{ref}/cancel
+    async cancelInvoice({ ref, merchant }) {
+      return call('Cancel invoice', 'POST', `/v1/sdk/invoices/${segment(ref)}/cancel`, { merchant })
     },
 
     // GET: /v1/sdk/platform-config
