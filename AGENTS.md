@@ -20,11 +20,15 @@ the same. Each of those folders has its own AGENTS.md.
 
 ## Checks
 
-- TypeScript, from the root: `pnpm lint`, `pnpm typecheck`, `pnpm test`. After
-  `pnpm spec:sync`, run `pnpm --filter @solvapay/server generate:types`; CI fails on drift.
-- Python and Go: see their AGENTS.md.
-- The `packages/server` integration tests need a running platform and are not in CI. Say in
-  the PR whether you ran them.
+**Before every commit**, for the area you changed:
+- TypeScript, from the root: `pnpm lint`, `pnpm typecheck`, `pnpm test` (it runs the
+  TypeScript conformance runner too). After `pnpm spec:sync`, also
+  `pnpm --filter @solvapay/server generate:types`; CI fails on drift. A change to
+  `@solvapay/server/fetch` or `@solvapay/mcp/fetch`: `pnpm validate:fetch-runtime`.
+- Python and Go: the checks in their AGENTS.md (their tests include conformance).
+
+**Full suite:** the `packages/server` integration tests need a running platform and keys
+(`docs/contributing/testing.md`) and are not in CI. Say in the PR whether you ran them.
 
 ## Branches, commits, pull requests
 
