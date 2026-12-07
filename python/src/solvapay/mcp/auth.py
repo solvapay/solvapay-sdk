@@ -16,10 +16,9 @@ authorization server they see, and forwards each step to SolvaPay:
 
 ``SignInMiddleware`` guards the MCP endpoint: a request without a bearer token
 whose payload names a customer gets a 401 that points at the protected-resource
-document. Unlike the TypeScript SDK, which reads the customer from the token
-without checking it, ``SolvaPayTokenVerifier`` then checks each token with
-SolvaPay (``/v1/customer/auth/userinfo``): the customer a tool sees has been
-verified by SolvaPay, never read from an unverified token.
+document. ``SolvaPayTokenVerifier`` then checks each token with SolvaPay
+(``/v1/customer/auth/userinfo``): the customer a tool sees has been verified by
+SolvaPay, never read from an unverified token.
 
 CORS: only native MCP clients' origins (``cursor://``, ``vscode://``,
 ``vscode-webview://``, ``claude://``) are mirrored, never with credentials.
