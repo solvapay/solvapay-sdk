@@ -28,14 +28,17 @@ class ActivatePlanResponseDto(BaseModel):
     currency: str | None = None
     message: str | None = None
     purchase_ref: Annotated[str | None, Field(alias="purchaseRef")] = None
-    status: Literal[
-        "activated",
-        "already_active",
-        "already_purchased",
-        "topup_required",
-        "payment_required",
-        "invalid",
-    ]
+    status: (
+        Literal[
+            "activated",
+            "already_active",
+            "already_purchased",
+            "topup_required",
+            "payment_required",
+            "invalid",
+        ]
+        | str
+    )
 
 
 class ApiError(BaseModel):
@@ -203,7 +206,7 @@ class AutoRechargeTopupDto(BaseModel):
     """
     ISO 4217 currency code
     """
-    mode: Annotated[Literal["fixed"], Field(examples=["fixed"])]
+    mode: Annotated[Literal["fixed"] | str, Field(examples=["fixed"])]
     """
     Top-up mode
     """
@@ -218,7 +221,7 @@ class AutoRechargeTriggerDto(BaseModel):
     """
     Display-currency minor units for the balance threshold
     """
-    type: Annotated[Literal["balance"], Field(examples=["balance"])]
+    type: Annotated[Literal["balance"] | str, Field(examples=["balance"])]
     """
     Trigger kind
     """
@@ -259,8 +262,8 @@ class Cost(BaseModel):
         populate_by_name=True,
     )
     amount: Annotated[str, Field(pattern="^\\d+(\\.\\d{1,8})?$")]
-    currency: Literal["USD"]
-    source: Literal["reported", "provisional"]
+    currency: Literal["USD"] | str
+    source: Literal["reported", "provisional"] | str
 
 
 class Event(BaseModel):
@@ -269,7 +272,7 @@ class Event(BaseModel):
         populate_by_name=True,
     )
     action_type: Annotated[
-        Literal["transaction", "api_call", "hour", "email", "storage", "custom"],
+        Literal["transaction", "api_call", "hour", "email", "storage", "custom"] | str,
         Field(alias="actionType"),
     ] = "api_call"
     cost: Cost | None = None
@@ -279,7 +282,7 @@ class Event(BaseModel):
     error_message: Annotated[str | None, Field(alias="errorMessage")] = None
     idempotency_key: Annotated[str | None, Field(alias="idempotencyKey", max_length=256)] = None
     metadata: dict[str, Any] | None = None
-    outcome: Literal["success", "paywall", "fail"] = "success"
+    outcome: Literal["success", "paywall", "fail"] | str = "success"
     product_ref: Annotated[str | None, Field(alias="productRef", max_length=20)] = None
     purchase_ref: Annotated[str | None, Field(alias="purchaseRef", max_length=20)] = None
     timestamp: Annotated[
@@ -432,6 +435,7 @@ class BusinessDetailsDto(BaseModel):
             "zm_tin",
             "zw_tin",
         ]
+        | str
         | None,
         Field(alias="taxIdType"),
     ] = None
@@ -462,7 +466,7 @@ class FreeAllowance(BaseModel):
     """
     Free meter name. Must match `/^free-[a-z0-9-]+$/`.
     """
-    scope: Literal["rolling_window", "lifetime"] | None = None
+    scope: Literal["rolling_window", "lifetime"] | str | None = None
     window_days: Annotated[int | None, Field(alias="windowDays", ge=1, le=9007199254740991)] = None
 
 
@@ -571,7 +575,7 @@ class Charge(BaseModel):
     currency: Annotated[str, Field(max_length=3, min_length=3)]
     label: str | None = None
     meter: Annotated[str | None, Field(min_length=1)] = None
-    per: Literal["unit", "seat", "flat"]
+    per: Literal["unit", "seat", "flat"] | str
 
 
 class Options2(BaseModel):
@@ -759,7 +763,7 @@ class CreateCheckoutSessionRequest(BaseModel):
     product_ref: Annotated[str | None, Field(alias="productRef", max_length=20, min_length=1)] = (
         None
     )
-    purpose: Literal["credit_topup"] | None = None
+    purpose: Literal["credit_topup"] | str | None = None
     return_url: Annotated[str | None, Field(alias="returnUrl")] = None
 
 
@@ -847,9 +851,9 @@ class CreateManagedMerchantDto(BaseModel):
         extra="allow",
         populate_by_name=True,
     )
-    business_type: Annotated[Literal["individual", "company"], Field(alias="businessType")] = (
-        "company"
-    )
+    business_type: Annotated[
+        Literal["individual", "company"] | str, Field(alias="businessType")
+    ] = "company"
     country: Annotated[str, Field(pattern="^[A-Z]{2}$")]
     external_ref: Annotated[str, Field(alias="externalRef", max_length=50, min_length=1)]
     name: Annotated[str, Field(max_length=200, min_length=1)]
@@ -873,7 +877,7 @@ class AutoRecharge(BaseModel):
     topup_amount_major: Annotated[
         int | float | None, Field(alias="topupAmountMajor", gt=0.0, le=10000.0)
     ] = None
-    trigger_type: Annotated[Literal["balance"] | None, Field(alias="triggerType")] = None
+    trigger_type: Annotated[Literal["balance"] | str | None, Field(alias="triggerType")] = None
 
 
 class CreatePaymentIntentDto(BaseModel):
@@ -891,7 +895,7 @@ class CreatePaymentIntentDto(BaseModel):
     product_ref: Annotated[str | None, Field(alias="productRef", max_length=20, min_length=1)] = (
         None
     )
-    purpose: Literal["product", "credit_topup", "usage_billing"] = "product"
+    purpose: Literal["product", "credit_topup", "usage_billing"] | str = "product"
 
 
 class Options9(BaseModel):
@@ -1038,9 +1042,9 @@ class CreatePlanRequest(BaseModel):
         | Options16
         | Options17
     ]
-    status: Literal["active", "inactive", "archived"] | None = None
+    status: Literal["active", "inactive", "archived"] | str | None = None
     tax_behavior: Annotated[
-        Literal["auto", "inclusive", "exclusive"] | None, Field(alias="taxBehavior")
+        Literal["auto", "inclusive", "exclusive"] | str | None, Field(alias="taxBehavior")
     ] = None
 
 
@@ -1072,7 +1076,7 @@ class CreateProductRequest(BaseModel):
     ]
     product_type: Annotated[str | None, Field(alias="productType", max_length=100)] = None
     tax_behavior: Annotated[
-        Literal["auto", "inclusive", "exclusive"] | None, Field(alias="taxBehavior")
+        Literal["auto", "inclusive", "exclusive"] | str | None, Field(alias="taxBehavior")
     ] = None
 
 
@@ -1082,8 +1086,8 @@ class Cost2(BaseModel):
         populate_by_name=True,
     )
     amount: Annotated[str | None, Field(pattern="^\\d+(\\.\\d{1,8})?$")] = None
-    currency: Literal["USD"] | None = None
-    source: Literal["reported", "provisional"] | None = None
+    currency: Literal["USD"] | str | None = None
+    source: Literal["reported", "provisional"] | str | None = None
 
 
 class CreateUsageRequest(BaseModel):
@@ -1092,7 +1096,7 @@ class CreateUsageRequest(BaseModel):
         populate_by_name=True,
     )
     action_type: Annotated[
-        Literal["transaction", "api_call", "hour", "email", "storage", "custom"],
+        Literal["transaction", "api_call", "hour", "email", "storage", "custom"] | str,
         Field(alias="actionType"),
     ] = "api_call"
     cost: Cost2 | None = None
@@ -1102,7 +1106,7 @@ class CreateUsageRequest(BaseModel):
     error_message: Annotated[str | None, Field(alias="errorMessage")] = None
     idempotency_key: Annotated[str | None, Field(alias="idempotencyKey", max_length=256)] = None
     metadata: dict[str, Any] | None = None
-    outcome: Literal["success", "paywall", "fail"] = "success"
+    outcome: Literal["success", "paywall", "fail"] | str = "success"
     product_ref: Annotated[str | None, Field(alias="productRef", max_length=20)] = None
     purchase_ref: Annotated[str | None, Field(alias="purchaseRef", max_length=20)] = None
     timestamp: Annotated[
@@ -1143,7 +1147,7 @@ class CreditActivityEntryDto(BaseModel):
     """
     ISO-8601 timestamp
     """
-    type: Literal["USAGE", "TOPUP", "GRANT", "REFUND", "ADJUSTMENT"]
+    type: Literal["USAGE", "TOPUP", "GRANT", "REFUND", "ADJUSTMENT"] | str
     """
     Ledger event type
     """
@@ -1238,7 +1242,7 @@ class CustomerBalanceDisplayDto(BaseModel):
     Human-readable formatted balance
     """
     rate_source: Annotated[
-        Literal["parity", "db", "fallback", "funding"],
+        Literal["parity", "db", "fallback", "funding"] | str,
         Field(alias="rateSource", examples=["parity"]),
     ]
     """
@@ -1495,6 +1499,7 @@ class LimitResponse(BaseModel):
     """
     paywall_reason: Annotated[
         Literal["activation_required", "topup_required", "payment_required", "limit_reached"]
+        | str
         | None,
         Field(alias="paywallReason"),
     ] = None
@@ -1815,7 +1820,8 @@ class Plan2(BaseModel):
     Plan status
     """
     type: Annotated[
-        Literal["recurring", "one-time", "usage-based", "hybrid"], Field(examples=["recurring"])
+        Literal["recurring", "one-time", "usage-based", "hybrid"] | str,
+        Field(examples=["recurring"]),
     ]
     """
     Derived plan type (read from options)
@@ -1939,7 +1945,7 @@ class PutAutoRechargeSdkDto(BaseModel):
     topup_amount_major: Annotated[
         int | float | None, Field(alias="topupAmountMajor", gt=0.0, le=10000.0)
     ] = None
-    trigger_type: Annotated[Literal["balance"], Field(alias="triggerType")]
+    trigger_type: Annotated[Literal["balance"] | str, Field(alias="triggerType")]
 
 
 class Event1(BaseModel):
@@ -1988,7 +1994,7 @@ class RecordInvoicePaymentDto(BaseModel):
     )
     amount: Annotated[int, Field(ge=1, le=9007199254740991)]
     evidence: Evidence
-    method: Literal["bank_transfer", "mobile_wallet", "card", "bank_payment", "other"]
+    method: Literal["bank_transfer", "mobile_wallet", "card", "bank_payment", "other"] | str
     paid_at: Annotated[PaidAt | str, Field(alias="paidAt")]
 
 
@@ -2048,7 +2054,7 @@ class SdkInvoicePayeeAccount(BaseModel):
     BIC, for an `iban` account
     """
     scheme: Annotated[
-        Literal["se_bankgiro", "se_plusgiro", "iban"], Field(examples=["se_bankgiro"])
+        Literal["se_bankgiro", "se_plusgiro", "iban"] | str, Field(examples=["se_bankgiro"])
     ]
     value: Annotated[str, Field(examples=["5050-1055"])]
 
@@ -2090,7 +2096,7 @@ class SdkInvoicePaymentReference(BaseModel):
         extra="allow",
         populate_by_name=True,
     )
-    scheme: Annotated[Literal["se_ocr", "no_kid", "rf", "none"], Field(examples=["se_ocr"])]
+    scheme: Annotated[Literal["se_ocr", "no_kid", "rf", "none"] | str, Field(examples=["se_ocr"])]
     value: Annotated[str | None, Field(examples=["1234567897"])] = None
     """
     Absent when the scheme is `none`
@@ -2126,7 +2132,7 @@ class SdkMerchantPayeeAccount(BaseModel):
     BIC, for an `iban` account
     """
     scheme: Annotated[
-        Literal["se_bankgiro", "se_plusgiro", "iban"], Field(examples=["se_bankgiro"])
+        Literal["se_bankgiro", "se_plusgiro", "iban"] | str, Field(examples=["se_bankgiro"])
     ]
     value: Annotated[str, Field(examples=["5050-1055"])]
 
@@ -2140,7 +2146,7 @@ class SdkMerchantPaymentMethod(BaseModel):
     """
     What is missing before the method is active
     """
-    status: Literal["active", "pending", "needs_info", "unavailable"]
+    status: Literal["active", "pending", "needs_info", "unavailable"] | str
     """
     `active` when payers can use it. `unavailable` until what `requires` lists is in place.
     """
@@ -2276,7 +2282,8 @@ class SdkPaymentIntentListItem(BaseModel):
             "succeeded",
             "failed",
             "cancelled",
-        ],
+        ]
+        | str,
         Field(examples=["succeeded"]),
     ]
     """
@@ -2367,7 +2374,8 @@ class SdkPaymentIntentResponse(BaseModel):
             "succeeded",
             "failed",
             "cancelled",
-        ],
+        ]
+        | str,
         Field(examples=["requires_payment_method"]),
     ]
     """
@@ -2435,7 +2443,8 @@ class SdkPlanResponse(BaseModel):
     Plan status
     """
     type: Annotated[
-        Literal["recurring", "one-time", "usage-based", "hybrid"], Field(examples=["recurring"])
+        Literal["recurring", "one-time", "usage-based", "hybrid"] | str,
+        Field(examples=["recurring"]),
     ]
     """
     Derived plan type (read from options)
@@ -2595,7 +2604,7 @@ class Account(BaseModel):
         populate_by_name=True,
     )
     bic: Annotated[str | None, Field(pattern="^[A-Z0-9]{8}([A-Z0-9]{3})?$")] = None
-    scheme: Literal["se_bankgiro", "se_plusgiro", "iban"]
+    scheme: Literal["se_bankgiro", "se_plusgiro", "iban"] | str
     value: Annotated[str, Field(max_length=40, min_length=1)]
 
 
@@ -2654,6 +2663,7 @@ class TaxBreakdownDto(BaseModel):
             "service_tax",
             "vat",
         ]
+        | str
         | None,
         Field(alias="taxType"),
     ] = None
@@ -2664,7 +2674,9 @@ class TaxBreakdownDto(BaseModel):
     """
     Total amount in minor units
     """
-    treatment: Literal["reverse_charge", "standard", "none", "not_collecting", "not_supported"]
+    treatment: (
+        Literal["reverse_charge", "standard", "none", "not_collecting", "not_supported"] | str
+    )
 
 
 class UpdateCustomerRequest(BaseModel):
@@ -2835,9 +2847,9 @@ class UpdatePlanRequest(BaseModel):
         ]
         | None
     ) = None
-    status: Literal["active", "inactive", "archived"] | None = None
+    status: Literal["active", "inactive", "archived"] | str | None = None
     tax_behavior: Annotated[
-        Literal["auto", "inclusive", "exclusive"] | None, Field(alias="taxBehavior")
+        Literal["auto", "inclusive", "exclusive"] | str | None, Field(alias="taxBehavior")
     ] = None
 
 
@@ -2856,7 +2868,7 @@ class UpdateProductRequest(BaseModel):
     ] = None
     product_type: Annotated[str | None, Field(alias="productType", max_length=100)] = None
     tax_behavior: Annotated[
-        Literal["auto", "inclusive", "exclusive"] | None, Field(alias="taxBehavior")
+        Literal["auto", "inclusive", "exclusive"] | str | None, Field(alias="taxBehavior")
     ] = None
 
 
@@ -2920,7 +2932,7 @@ class Reference(BaseModel):
         extra="allow",
         populate_by_name=True,
     )
-    scheme: Literal["se_ocr", "no_kid", "rf", "none"] | None = None
+    scheme: Literal["se_ocr", "no_kid", "rf", "none"] | str | None = None
     value: Annotated[str | None, Field(max_length=35, min_length=1)] = None
 
 
@@ -2950,7 +2962,7 @@ class UpsertInvoiceDto(BaseModel):
     issue_date: Annotated[str, Field(alias="issueDate")]
     lines: Annotated[list[Line] | None, Field(max_length=200, min_length=1)] = None
     number: Annotated[str | None, Field(max_length=40, min_length=1)] = None
-    origin: Literal["books", "checkout"]
+    origin: Literal["books", "checkout"] | str
     payee: Payee | None = None
     payer: Payer
     reference: Reference
@@ -3236,62 +3248,66 @@ class WebhookEventType(
             "plan.updated",
             "plan.archived",
         ]
+        | str
     ]
 ):
-    root: Literal[
-        "customer.created",
-        "customer.updated",
-        "customer.deleted",
-        "purchase.created",
-        "purchase.activated",
-        "purchase.updated",
-        "purchase.trial_ending",
-        "purchase.trial_converted",
-        "purchase.suspended",
-        "purchase.past_due",
-        "purchase.cancellation_scheduled",
-        "purchase.cancelled",
-        "purchase.reactivated",
-        "purchase.expired",
-        "purchase.renewed",
-        "purchase.renewal_reminder",
-        "purchase.refunded",
-        "purchase.plan_changed",
-        "payment.succeeded",
-        "payment.failed",
-        "payment.refunded",
-        "payment.refund_failed",
-        "payment.refund_pending",
-        "payment.canceled",
-        "payment.disputed",
-        "payment.dispute_closed",
-        "invoice.created",
-        "invoice.issued",
-        "invoice.partially_paid",
-        "invoice.paid",
-        "invoice.cancelled",
-        "payout.paid",
-        "payout.failed",
-        "checkout_session.created",
-        "checkout_session.completed",
-        "checkout_session.expired",
-        "customer.credit.topped_up",
-        "customer.credit.low_balance",
-        "customer.credit.exhausted",
-        "customer.credit.debited",
-        "customer.credit.granted",
-        "customer.credit.adjusted",
-        "customer.credit.auto_topup_failed",
-        "usage.charged",
-        "usage.recorded",
-        "usage.reset",
-        "product.created",
-        "product.updated",
-        "product.archived",
-        "plan.created",
-        "plan.updated",
-        "plan.archived",
-    ]
+    root: (
+        Literal[
+            "customer.created",
+            "customer.updated",
+            "customer.deleted",
+            "purchase.created",
+            "purchase.activated",
+            "purchase.updated",
+            "purchase.trial_ending",
+            "purchase.trial_converted",
+            "purchase.suspended",
+            "purchase.past_due",
+            "purchase.cancellation_scheduled",
+            "purchase.cancelled",
+            "purchase.reactivated",
+            "purchase.expired",
+            "purchase.renewed",
+            "purchase.renewal_reminder",
+            "purchase.refunded",
+            "purchase.plan_changed",
+            "payment.succeeded",
+            "payment.failed",
+            "payment.refunded",
+            "payment.refund_failed",
+            "payment.refund_pending",
+            "payment.canceled",
+            "payment.disputed",
+            "payment.dispute_closed",
+            "invoice.created",
+            "invoice.issued",
+            "invoice.partially_paid",
+            "invoice.paid",
+            "invoice.cancelled",
+            "payout.paid",
+            "payout.failed",
+            "checkout_session.created",
+            "checkout_session.completed",
+            "checkout_session.expired",
+            "customer.credit.topped_up",
+            "customer.credit.low_balance",
+            "customer.credit.exhausted",
+            "customer.credit.debited",
+            "customer.credit.granted",
+            "customer.credit.adjusted",
+            "customer.credit.auto_topup_failed",
+            "usage.charged",
+            "usage.recorded",
+            "usage.reset",
+            "product.created",
+            "product.updated",
+            "product.archived",
+            "plan.created",
+            "plan.updated",
+            "plan.archived",
+        ]
+        | str
+    )
     """
     Event type.
     """
@@ -3366,7 +3382,7 @@ class DeleteProductResponse(BaseModel):
         extra="allow",
         populate_by_name=True,
     )
-    action: Literal["deactivated", "soft_deleted"] | None = None
+    action: Literal["deactivated", "soft_deleted"] | str | None = None
     """
     Outcome of the delete: deactivation when purchases exist, otherwise soft-delete. Same in sandbox and live.
     """
@@ -3420,7 +3436,7 @@ class AutoRechargeConfigDto(BaseModel):
     Consecutive failure count
     """
     funding_source_type: Annotated[
-        Literal["saved_card", "tokenized_card"], Field(alias="fundingSourceType")
+        Literal["saved_card", "tokenized_card"] | str, Field(alias="fundingSourceType")
     ]
     """
     Funding source type
@@ -3459,7 +3475,7 @@ class AutoRechargeConfigDto(BaseModel):
     """
     Saved payment method ID backing the recharge
     """
-    status: Literal["active", "disabled", "failed", "pending_setup"]
+    status: Literal["active", "disabled", "failed", "pending_setup"] | str
     """
     Current config status
     """
@@ -3486,7 +3502,7 @@ class AutoRechargeDisplayDto(BaseModel):
     """
     formatted: AutoRechargeDisplayFormattedDto
     rate_source: Annotated[
-        Literal["parity", "db", "fallback"], Field(alias="rateSource", examples=["db"])
+        Literal["parity", "db", "fallback"] | str, Field(alias="rateSource", examples=["db"])
     ]
     """
     Source of the exchange rate
@@ -3643,11 +3659,11 @@ class SdkInvoicePayment(BaseModel):
     The part of this payment beyond what remained to pay
     """
     evidence: SdkInvoicePaymentEvidence | None = None
-    method: Literal["bank_transfer", "mobile_wallet", "card", "bank_payment", "other"]
+    method: Literal["bank_transfer", "mobile_wallet", "card", "bank_payment", "other"] | str
     paid_at: Annotated[str, Field(alias="paidAt")]
     recorded_at: Annotated[str, Field(alias="recordedAt")]
     ref: Annotated[str, Field(examples=["pay_A1B2C3D4"])]
-    source: Literal["solvapay", "external"]
+    source: Literal["solvapay", "external"] | str
 
 
 class SdkInvoicePaymentOption(BaseModel):
@@ -3663,7 +3679,7 @@ class SdkInvoicePaymentOption(BaseModel):
     currency: Annotated[str, Field(examples=["SEK"])]
     payee_name: Annotated[str | None, Field(alias="payeeName")] = None
     reference: SdkInvoicePaymentReference
-    type: Literal["bank_transfer"]
+    type: Literal["bank_transfer"] | str
     """
     How to pay. More types (`mobile_wallet`, `card`, `bank_payment`) are added later.
     """
@@ -3696,7 +3712,7 @@ class SdkInvoiceResponse(BaseModel):
     """
     lines: list[SdkInvoiceLine] | None = None
     number: Annotated[str | None, Field(examples=["1042"])] = None
-    origin: Literal["books", "checkout"]
+    origin: Literal["books", "checkout"] | str
     overdue: bool
     """
     Still outstanding after its due date
@@ -3715,7 +3731,7 @@ class SdkInvoiceResponse(BaseModel):
     payments: list[SdkInvoicePayment]
     ref: Annotated[str, Field(examples=["inv_A1B2C3D4"])]
     reference: SdkInvoicePaymentReference
-    status: Literal["open", "partially_paid", "paid", "cancelled"]
+    status: Literal["open", "partially_paid", "paid", "cancelled"] | str
     tax: list[SdkInvoiceTaxTotal] | None = None
     terms: Annotated[int | float | None, Field(examples=[30])] = None
     """
@@ -3916,7 +3932,7 @@ class WebhookEventDefinitionDto(BaseModel):
     """
     Human-readable description of the event.
     """
-    status: Annotated[Literal["live", "planned"], Field(examples=["live"])]
+    status: Annotated[Literal["live", "planned"] | str, Field(examples=["live"])]
     """
     Emission status.
     """
@@ -4076,7 +4092,7 @@ class GetCustomerSessionResponse(BaseModel):
     """
     Customer session ID/token
     """
-    status: Annotated[Literal["active", "expired", "used"], Field(examples=["active"])]
+    status: Annotated[Literal["active", "expired", "used"] | str, Field(examples=["active"])]
     """
     Session status
     """
@@ -4125,7 +4141,7 @@ class SdkManagedMerchantResponse(BaseModel):
         extra="allow",
         populate_by_name=True,
     )
-    business_type: Annotated[Literal["individual", "company"], Field(alias="businessType")]
+    business_type: Annotated[Literal["individual", "company"] | str, Field(alias="businessType")]
     claimed: bool
     """
     A person has taken ownership of the merchant
