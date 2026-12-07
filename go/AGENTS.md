@@ -11,7 +11,8 @@ the TypeScript SDK; the conformance cases in `../conformance` say how.
   `go run ./cmd/pin --check` to pass.
 - **Generated, never by hand:** `api/api.gen.go` (`go generate ./api`, after
   `pnpm spec:sync`) and `conformance.lock`; `mcp_widget.html`, the MCP App
-  widget built from `../mcp-app` (`node scripts/sync_widget.mjs`, `--check` in CI).
+  widget built from `../mcp-app` (`node scripts/sync_widget.mjs`). CI does not check
+  this copy yet: run `node scripts/sync_widget.mjs --check` before committing.
 - **Errors** are `*solvapay.Error` with the same `Code` and `Status` as the other
   SDKs. Branch on codes, never on messages.
 - Check before committing: `gofmt -l .` (empty), `go vet ./...`, `go test ./...`.
