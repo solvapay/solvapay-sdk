@@ -10,10 +10,7 @@ dist
 .npmrc
 .pnpm-store
 .turbo
-.cursor/*
-!.cursor/rules/
-!.cursor/plans/
-!.cursor/skills/
+.cursor/
 .DS_Store
 *.tsbuildinfo
 **/.demo-data/*
