@@ -842,6 +842,21 @@ class CreateCustomerSessionResponse(BaseModel):
     """
 
 
+class CreateManagedMerchantDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    business_type: Annotated[Literal["individual", "company"], Field(alias="businessType")] = (
+        "company"
+    )
+    country: Annotated[str, Field(pattern="^[A-Z]{2}$")]
+    external_ref: Annotated[str, Field(alias="externalRef", max_length=50, min_length=1)]
+    name: Annotated[str, Field(max_length=200, min_length=1)]
+    org_number: Annotated[str | None, Field(alias="orgNumber", max_length=40, min_length=1)] = None
+    vat_number: Annotated[str | None, Field(alias="vatNumber", max_length=40, min_length=1)] = None
+
+
 class AutoRecharge(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1307,6 +1322,15 @@ class GrantCustomerCreditsResponse(BaseModel):
     """
     Whether the grant was recorded
     """
+
+
+class IssueInvoiceDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    external_ref: Annotated[str, Field(alias="externalRef", max_length=50, min_length=1)]
+    number: Annotated[str, Field(max_length=40, min_length=1)]
 
 
 class LimitAutoRechargeDto(BaseModel):
@@ -1939,6 +1963,35 @@ class RecordBulkMeterEventsZodDto(BaseModel):
     events: Annotated[list[Event1], Field(min_length=1)]
 
 
+class Evidence(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    description: Annotated[str | None, Field(max_length=500, min_length=1)] = None
+    ref: Annotated[str | None, Field(max_length=100, min_length=1)] = None
+
+
+class PaidAt(RootModel[str]):
+    root: Annotated[
+        str,
+        Field(
+            pattern="^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        ),
+    ]
+
+
+class RecordInvoicePaymentDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    amount: Annotated[int, Field(ge=1, le=9007199254740991)]
+    evidence: Evidence
+    method: Literal["bank_transfer", "mobile_wallet", "card", "bank_payment", "other"]
+    paid_at: Annotated[PaidAt | str, Field(alias="paidAt")]
+
+
 class RecordMeterEventZodDto(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1950,6 +2003,151 @@ class RecordMeterEventZodDto(BaseModel):
     properties: dict[str, Any] | None = None
     timestamp: str | None = None
     value: int | float | None = None
+
+
+class SdkInvoiceAddress(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    city: str
+    country: Annotated[str, Field(examples=["SE"])]
+    """
+    ISO 3166-1 alpha-2
+    """
+    line1: str
+    line2: str | None = None
+    postal_code: Annotated[str, Field(alias="postalCode")]
+    region: str | None = None
+
+
+class SdkInvoiceLine(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    description: str
+    quantity: Annotated[int | float, Field(examples=[1])]
+    unit_price: Annotated[int | float, Field(alias="unitPrice", examples=[100000])]
+    """
+    Price of one unit before VAT, in minor units
+    """
+    vat_rate: Annotated[int | float, Field(alias="vatRate", examples=[25])]
+    """
+    VAT rate in percent
+    """
+
+
+class SdkInvoicePayeeAccount(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    bic: str | None = None
+    """
+    BIC, for an `iban` account
+    """
+    scheme: Annotated[
+        Literal["se_bankgiro", "se_plusgiro", "iban"], Field(examples=["se_bankgiro"])
+    ]
+    value: Annotated[str, Field(examples=["5050-1055"])]
+
+
+class SdkInvoicePayer(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    account_ref: Annotated[str | None, Field(alias="accountRef")] = None
+    """
+    The payer's SolvaPay account, once claimed
+    """
+    address: SdkInvoiceAddress | None = None
+    country: Annotated[str, Field(examples=["SE"])]
+    """
+    ISO 3166-1 alpha-2
+    """
+    email: Annotated[str | None, Field(examples=["ap@acme.example"])] = None
+    name: Annotated[str, Field(examples=["Acme AB"])]
+    org_number: Annotated[str | None, Field(alias="orgNumber", examples=["556677-8899"])] = None
+    vat_number: Annotated[str | None, Field(alias="vatNumber", examples=["SE556677889901"])] = None
+
+
+class SdkInvoicePaymentEvidence(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    description: str | None = None
+    ref: Annotated[str, Field(examples=["books-payment-981"])]
+    """
+    The payment's id where it was seen
+    """
+
+
+class SdkInvoicePaymentReference(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    scheme: Annotated[Literal["se_ocr", "no_kid", "rf", "none"], Field(examples=["se_ocr"])]
+    value: Annotated[str | None, Field(examples=["1234567897"])] = None
+    """
+    Absent when the scheme is `none`
+    """
+
+
+class SdkInvoiceTaxTotal(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    amount: Annotated[int | float, Field(examples=[25000])]
+    """
+    VAT, in minor units
+    """
+    rate: Annotated[int | float, Field(examples=[25])]
+    """
+    VAT rate in percent
+    """
+    taxable_amount: Annotated[int | float, Field(alias="taxableAmount", examples=[100000])]
+    """
+    Amount before VAT, in minor units
+    """
+
+
+class SdkMerchantPayeeAccount(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    bic: str | None = None
+    """
+    BIC, for an `iban` account
+    """
+    scheme: Annotated[
+        Literal["se_bankgiro", "se_plusgiro", "iban"], Field(examples=["se_bankgiro"])
+    ]
+    value: Annotated[str, Field(examples=["5050-1055"])]
+
+
+class SdkMerchantPaymentMethod(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    requires: Annotated[list[str] | None, Field(examples=[["payee"]])] = None
+    """
+    What is missing before the method is active
+    """
+    status: Literal["active", "pending", "needs_info", "unavailable"]
+    """
+    `active` when payers can use it. `unavailable` until what `requires` lists is in place.
+    """
+    type: Annotated[str, Field(examples=["bank_transfer"])]
+    """
+    A way the merchant can be paid. `bank_transfer` today; more types (`mobile_wallet`, `card`) are added later.
+    """
 
 
 class SdkMerchantResponseDto(BaseModel):
@@ -2391,6 +2589,25 @@ class SdkUsagePeriodDto(BaseModel):
     """
 
 
+class Account(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    bic: Annotated[str | None, Field(pattern="^[A-Z0-9]{8}([A-Z0-9]{3})?$")] = None
+    scheme: Literal["se_bankgiro", "se_plusgiro", "iban"]
+    value: Annotated[str, Field(max_length=40, min_length=1)]
+
+
+class SetMerchantPayeeDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    accounts: Annotated[list[Account], Field(max_length=5, min_length=1)]
+    name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
+
+
 class TaxBreakdownDto(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -2641,6 +2858,104 @@ class UpdateProductRequest(BaseModel):
     tax_behavior: Annotated[
         Literal["auto", "inclusive", "exclusive"] | None, Field(alias="taxBehavior")
     ] = None
+
+
+class Line(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    description: Annotated[str, Field(max_length=500, min_length=1)]
+    quantity: Annotated[int | float, Field(gt=0.0, le=1000000000.0)]
+    unit_price: Annotated[int, Field(alias="unitPrice", ge=-9007199254740991, le=9007199254740991)]
+    vat_rate: Annotated[int | float, Field(alias="vatRate", ge=0.0, le=100.0)]
+
+
+class Payee(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    accounts: Annotated[list[Account] | None, Field(max_length=5, min_length=1)] = None
+    name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
+
+
+class Address(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    city: Annotated[str, Field(max_length=100, min_length=1)]
+    country: Annotated[str, Field(pattern="^[A-Z]{2}$")]
+    line1: Annotated[str, Field(max_length=200, min_length=1)]
+    line2: Annotated[str | None, Field(max_length=200, min_length=1)] = None
+    postal_code: Annotated[str, Field(alias="postalCode", max_length=20, min_length=1)]
+    region: Annotated[str | None, Field(max_length=100, min_length=1)] = None
+
+
+class Payer(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    account_ref: Annotated[str | None, Field(alias="accountRef", max_length=40, min_length=1)] = (
+        None
+    )
+    address: Address | None = None
+    country: Annotated[str | None, Field(pattern="^[A-Z]{2}$")] = None
+    email: Annotated[
+        str | None,
+        Field(
+            max_length=320,
+            pattern="^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+        ),
+    ] = None
+    name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
+    org_number: Annotated[str | None, Field(alias="orgNumber", max_length=40, min_length=1)] = None
+    vat_number: Annotated[str | None, Field(alias="vatNumber", max_length=40, min_length=1)] = None
+
+
+class Reference(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    scheme: Literal["se_ocr", "no_kid", "rf", "none"] | None = None
+    value: Annotated[str | None, Field(max_length=35, min_length=1)] = None
+
+
+class TaxItem(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    amount: Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)]
+    rate: Annotated[int | float, Field(ge=0.0, le=100.0)]
+    taxable_amount: Annotated[
+        int, Field(alias="taxableAmount", ge=-9007199254740991, le=9007199254740991)
+    ]
+
+
+class UpsertInvoiceDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    amount_due: Annotated[int, Field(alias="amountDue", ge=1, le=9007199254740991)]
+    currency: str
+    due_date: Annotated[str | None, Field(alias="dueDate")] = None
+    external_ref: Annotated[str | None, Field(alias="externalRef", max_length=50, min_length=1)] = (
+        None
+    )
+    issue_date: Annotated[str, Field(alias="issueDate")]
+    lines: Annotated[list[Line] | None, Field(max_length=200, min_length=1)] = None
+    number: Annotated[str | None, Field(max_length=40, min_length=1)] = None
+    origin: Literal["books", "checkout"]
+    payee: Payee | None = None
+    payer: Payer
+    reference: Reference
+    tax: Annotated[list[TaxItem] | None, Field(max_length=20)] = None
+    terms: Annotated[int | None, Field(ge=0, le=365)] = None
 
 
 class UsageRecordResponse(BaseModel):
@@ -2894,6 +3209,11 @@ class WebhookEventType(
             "payment.canceled",
             "payment.disputed",
             "payment.dispute_closed",
+            "invoice.created",
+            "invoice.issued",
+            "invoice.partially_paid",
+            "invoice.paid",
+            "invoice.cancelled",
             "payout.paid",
             "payout.failed",
             "checkout_session.created",
@@ -2945,6 +3265,11 @@ class WebhookEventType(
         "payment.canceled",
         "payment.disputed",
         "payment.dispute_closed",
+        "invoice.created",
+        "invoice.issued",
+        "invoice.partially_paid",
+        "invoice.paid",
+        "invoice.cancelled",
         "payout.paid",
         "payout.failed",
         "checkout_session.created",
@@ -3295,6 +3620,123 @@ class SaveAutoRechargeResponse(BaseModel):
     """
 
 
+class SdkInvoicePayee(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    accounts: list[SdkInvoicePayeeAccount]
+    name: Annotated[str | None, Field(examples=["Example AB"])] = None
+
+
+class SdkInvoicePayment(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    amount: Annotated[int | float, Field(examples=[50000])]
+    """
+    Minor units of the invoice's currency
+    """
+    amount_beyond_due: Annotated[int | float | None, Field(alias="amountBeyondDue", examples=[0])] = None
+    """
+    The part of this payment beyond what remained to pay
+    """
+    evidence: SdkInvoicePaymentEvidence | None = None
+    method: Literal["bank_transfer", "mobile_wallet", "card", "bank_payment", "other"]
+    paid_at: Annotated[str, Field(alias="paidAt")]
+    recorded_at: Annotated[str, Field(alias="recordedAt")]
+    ref: Annotated[str, Field(examples=["pay_A1B2C3D4"])]
+    source: Literal["solvapay", "external"]
+
+
+class SdkInvoicePaymentOption(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    accounts: list[SdkInvoicePayeeAccount]
+    amount: Annotated[int | float, Field(examples=[125000])]
+    """
+    What remains to pay, in minor units
+    """
+    currency: Annotated[str, Field(examples=["SEK"])]
+    payee_name: Annotated[str | None, Field(alias="payeeName")] = None
+    reference: SdkInvoicePaymentReference
+    type: Literal["bank_transfer"]
+    """
+    How to pay. More types (`mobile_wallet`, `card`, `bank_payment`) are added later.
+    """
+
+
+class SdkInvoiceResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    amount_due: Annotated[int | float, Field(alias="amountDue", examples=[125000])]
+    amount_overpaid: Annotated[int | float, Field(alias="amountOverpaid", examples=[0])]
+    """
+    Paid beyond the amount due
+    """
+    amount_paid: Annotated[int | float, Field(alias="amountPaid", examples=[0])]
+    amount_remaining: Annotated[int | float, Field(alias="amountRemaining", examples=[125000])]
+    cancelled_at: Annotated[str | None, Field(alias="cancelledAt")] = None
+    created_at: Annotated[str, Field(alias="createdAt")]
+    currency: Annotated[str, Field(examples=["SEK"])]
+    due_date: Annotated[str, Field(alias="dueDate", examples=["2026-12-31"])]
+    external_ref: Annotated[str | None, Field(alias="externalRef", examples=["1042"])] = None
+    """
+    The invoice's id in the books
+    """
+    issue_date: Annotated[str, Field(alias="issueDate", examples=["2026-12-01"])]
+    issued_at: Annotated[str | None, Field(alias="issuedAt")] = None
+    """
+    When it first held both its id and its number in the books
+    """
+    lines: list[SdkInvoiceLine] | None = None
+    number: Annotated[str | None, Field(examples=["1042"])] = None
+    origin: Literal["books", "checkout"]
+    overdue: bool
+    """
+    Still outstanding after its due date
+    """
+    overpaid: bool
+    """
+    More was paid than was due
+    """
+    paid_at: Annotated[str | None, Field(alias="paidAt")] = None
+    payee: SdkInvoicePayee | None = None
+    payer: SdkInvoicePayer
+    payment_options: Annotated[list[SdkInvoicePaymentOption], Field(alias="paymentOptions")]
+    """
+    Ways to pay what remains; empty once nothing remains or it is cancelled
+    """
+    payments: list[SdkInvoicePayment]
+    ref: Annotated[str, Field(examples=["inv_A1B2C3D4"])]
+    reference: SdkInvoicePaymentReference
+    status: Literal["open", "partially_paid", "paid", "cancelled"]
+    tax: list[SdkInvoiceTaxTotal] | None = None
+    terms: Annotated[int | float | None, Field(examples=[30])] = None
+    """
+    Days to pay
+    """
+    updated_at: Annotated[str, Field(alias="updatedAt")]
+    viewed_at: Annotated[str | None, Field(alias="viewedAt")] = None
+    """
+    When the payer first opened it
+    """
+
+
+class SdkMerchantPayee(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    accounts: list[SdkMerchantPayeeAccount]
+    name: Annotated[str | None, Field(examples=["Example AB"])] = None
+
+
 class SdkPurchaseResponse(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -3506,6 +3948,10 @@ class WebhookEventDto(BaseModel):
     """
     True for live-mode events, false for sandbox.
     """
+    merchant: Annotated[str | None, Field(examples=["prov_A1B2C3D4"])] = None
+    """
+    Set only on events delivered to a manager: the merchant you manage that the event happened to (`prov_…`). The merchant's own endpoints receive the same event, with the same `id`, without it.
+    """
     request: WebhookEventRequestDto
     """
     Context about the triggering API request.
@@ -3650,6 +4096,63 @@ class ProcessPaymentSucceededRecurring(BaseModel):
     type: Annotated[Literal["recurring"], Field(examples=["recurring"])]
 
 
+class SdkInvoiceListResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    invoices: list[SdkInvoiceResponse]
+    limit: Annotated[int | float, Field(examples=[50])]
+    offset: Annotated[int | float, Field(examples=[0])]
+    total: Annotated[int | float, Field(examples=[1])]
+
+
+class SdkInvoicePaymentResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    invoice: SdkInvoiceResponse
+    payment: SdkInvoicePayment
+    recorded: bool
+    """
+    False when a payment with the same evidence ref was already recorded
+    """
+
+
+class SdkManagedMerchantResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    business_type: Annotated[Literal["individual", "company"], Field(alias="businessType")]
+    claimed: bool
+    """
+    A person has taken ownership of the merchant
+    """
+    country: Annotated[str, Field(examples=["SE"])]
+    """
+    ISO 3166-1 alpha-2
+    """
+    created_at: Annotated[str, Field(alias="createdAt")]
+    external_ref: Annotated[str, Field(alias="externalRef", examples=["business-42"])]
+    """
+    Your own id for the business
+    """
+    name: Annotated[str, Field(examples=["Example AB"])]
+    org_number: Annotated[str | None, Field(alias="orgNumber", examples=["556677-8899"])] = None
+    payee: SdkMerchantPayee | None = None
+    """
+    Where its customers pay it directly
+    """
+    payment_methods: Annotated[list[SdkMerchantPaymentMethod], Field(alias="paymentMethods")]
+    ref: Annotated[str, Field(examples=["prov_A1B2C3D4"])]
+    """
+    The merchant. Send it in `X-SolvaPay-Merchant` to act for it.
+    """
+    vat_number: Annotated[str | None, Field(alias="vatNumber", examples=["SE556677889901"])] = None
+
+
 class WebhookEventCategoryDto(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -3697,3 +4200,14 @@ class ProcessPaymentIntentResponse(
 
 class ListWebhookEventTypesResponse(RootModel[list[WebhookEventCategoryDto]]):
     root: list[WebhookEventCategoryDto]
+
+
+class SdkManagedMerchantListResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    limit: Annotated[int | float, Field(examples=[50])]
+    merchants: list[SdkManagedMerchantResponse]
+    offset: Annotated[int | float, Field(examples=[0])]
+    total: Annotated[int | float, Field(examples=[1])]

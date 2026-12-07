@@ -54,6 +54,14 @@ def snake(name: str) -> str:
     return f"{out}_" if keyword.iskeyword(out) else out
 
 
+def arg_name(param: dict[str, Any]) -> str:
+    """The keyword argument for a parameter: X-SolvaPay-Merchant becomes merchant."""
+    name = param["name"]
+    if param["in"] == "header":
+        name = re.sub(r"^x-solvapay-", "", name, flags=re.I)
+    return snake(name)
+
+
 def pascal(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in re.split(r"[_\-]", name) if part)
 
@@ -131,8 +139,15 @@ def build_operations(spec: dict[str, Any], models_source: str) -> str:
                 for status, resp in operation["responses"].items()
                 if status.startswith("2")
             ]
-            if len(success) != 1:
-                raise SystemExit(f"{operation['operationId']} has {len(success)} success responses")
+            # An upsert answers 201 when it creates and 200 when it finds: one method is
+            # still enough as long as every success returns the same schema.
+            if not success or len({schema for _, schema in success}) != 1:
+                raise SystemExit(
+                    f"{operation['operationId']} has {len(success)} success responses"
+                    " with different schemas"
+                    if success
+                    else f"{operation['operationId']} has no success response"
+                )
             methods.append(
                 {
                     "name": method_name(operation["operationId"]),
@@ -196,9 +211,9 @@ def render_method(m: dict[str, Any], aw: str) -> list[str]:
     for p in m["query_params"] + m["header_params"]:
         t = py_type(p.get("schema", {}))
         if p.get("required"):
-            required.append(f"{snake(p['name'])}: {t}")
+            required.append(f"{arg_name(p)}: {t}")
         else:
-            optional.append(f"{snake(p['name'])}: {t} | None = None")
+            optional.append(f"{arg_name(p)}: {t} | None = None")
     if required or optional:
         args.append("*")
     args.extend(required + optional)
@@ -216,8 +231,8 @@ def render_method(m: dict[str, Any], aw: str) -> list[str]:
     if m["summary"]:
         doc = f"{m['summary']}\n\n        {doc}"
     out.append(f'        """{doc}"""')
-    query = ", ".join(f'"{p["name"]}": {snake(p["name"])}' for p in m["query_params"])
-    headers = ", ".join(f'"{p["name"]}": {snake(p["name"])}' for p in m["header_params"])
+    query = ", ".join(f'"{p["name"]}": {arg_name(p)}' for p in m["query_params"])
+    headers = ", ".join(f'"{p["name"]}": {arg_name(p)}' for p in m["header_params"])
     call = (
         f"        data = {aw}self._transport.request(\n"
         f'            "{m["http"]}",\n'
