@@ -106,6 +106,91 @@ def strip_string_formats(node: Any) -> Any:
     }
 
 
+def union_members(spec: dict[str, Any]) -> tuple[set[str], list[dict[str, Any]]]:
+    """Direct members of a oneOf or anyOf: named ones by name, inline ones as objects."""
+    named: set[str] = set()
+    inline: list[dict[str, Any]] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+            return
+        if not isinstance(node, dict):
+            return
+        for key in ("oneOf", "anyOf"):
+            for member in node.get(key, []):
+                name = ref_name(member)
+                if name:
+                    named.add(name)
+                else:
+                    inline.append(member)
+        for value in node.values():
+            walk(value)
+
+    walk(spec)
+    return named, inline
+
+
+def open_enums(spec: dict[str, Any]) -> dict[str, Any]:
+    """Lets every enum also take a string it does not list, as TypeScript and Go do.
+
+    The API adds enum values (a new payment option type, a new webhook event) without
+    a new version. A strict Literal would make every client released before that fail
+    to read the response. The listed values stay in the type, so editors still offer
+    them; a value the client does not know arrives as a plain string. Code that must
+    refuse an unknown value checks it where it reads it (see agents/calls.py).
+
+    A one-value enum on a member of a oneOf or anyOf stays strict: pydantic picks the
+    union member by it, and an open one would match any member.
+    """
+    schemas = spec["components"]["schemas"]
+    named, inline = union_members(spec)
+    strict_ids = {id(member) for member in inline} | {id(schemas[n]) for n in named if n in schemas}
+    # An enum component used by a union member's property stays strict too.
+    for owner in [schemas[n] for n in named if n in schemas] + inline:
+        for prop in owner.get("properties", {}).values():
+            name = ref_name(prop)
+            if name in schemas:
+                strict_ids.add(id(schemas[name]))
+
+    def widen(node: Any, strict_owner: bool) -> Any:
+        if isinstance(node, list):
+            return [widen(item, False) for item in node]
+        if not isinstance(node, dict):
+            return node
+        # On a union member, a one-value enum tells the members apart: it stays strict.
+        discriminator = strict_owner and len(node.get("enum", [])) == 1
+        if node.get("type") == "string" and "enum" in node and not discriminator:
+            rest = {k: v for k, v in node.items() if k not in ("type", "enum")}
+            return {**rest, "anyOf": [{"type": "string", "enum": node["enum"]}, {"type": "string"}]}
+        is_strict = id(node) in strict_ids
+        out: dict[str, Any] = {}
+        for key, value in node.items():
+            if key == "properties" and isinstance(value, dict):
+                out[key] = {p: widen(v, is_strict) for p, v in value.items()}
+            else:
+                out[key] = widen(value, is_strict and key not in ("oneOf", "anyOf"))
+        return out
+
+    # A strict enum component is itself an enum node: keep it as it is.
+    return {
+        **spec,
+        "paths": widen(spec["paths"], False),
+        "components": {
+            **spec["components"],
+            "schemas": {
+                name: (
+                    schema
+                    if id(schema) in strict_ids and "enum" in schema
+                    else widen(schema, False)
+                )
+                for name, schema in schemas.items()
+            },
+        },
+    }
+
+
 def ref_name(schema: dict[str, Any] | None) -> str | None:
     if not schema:
         return None
@@ -309,7 +394,7 @@ def generate_models(spec_path: Path) -> str:
 
 def main() -> None:
     check = "--check" in sys.argv
-    spec = lift_inline_schemas(strip_string_formats(json.loads(SPEC.read_text())))
+    spec = lift_inline_schemas(open_enums(strip_string_formats(json.loads(SPEC.read_text()))))
     with tempfile.TemporaryDirectory() as tmp:
         spec_path = Path(tmp) / "sdk-v1.json"
         spec_path.write_text(json.dumps(spec))
