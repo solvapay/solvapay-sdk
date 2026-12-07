@@ -181,6 +181,65 @@ export type SaveAutoRechargeResponse = components['schemas']['SaveAutoRechargeRe
 export type SdkMerchantResponse = components['schemas']['SdkMerchantResponseDto']
 
 /**
+ * Who a call acts for. A merchant can manage other merchants (see
+ * {@link SdkManagedMerchant}) and act for one with its own secret key: name it
+ * here by its reference (`prov_…`), and the SDK sends it as the
+ * `X-SolvaPay-Merchant` header. Leave it out to act for the key's own merchant.
+ */
+export interface ActingFor {
+  /** The reference (`prov_…`) of a merchant you manage. */
+  merchant?: string
+}
+
+/** An invoice (source: the `/v1/sdk/invoices` routes and the `invoice.*` webhooks). */
+export type SdkInvoice = components['schemas']['SdkInvoiceResponse']
+
+/** A payment recorded on an invoice. */
+export type SdkInvoicePayment = components['schemas']['SdkInvoicePayment']
+
+/** A page of invoices, newest first. */
+export type SdkInvoiceList = components['schemas']['SdkInvoiceListResponse']
+
+/** The body of `createInvoice`. */
+export type CreateInvoiceRequest = components['schemas']['UpsertInvoiceDto']
+
+/** The filters and page of `listInvoices`. */
+export type ListInvoicesQuery = NonNullable<operations['listInvoices']['parameters']['query']>
+
+/** The body of `recordInvoicePayment`. */
+export type RecordInvoicePaymentRequest = components['schemas']['RecordInvoicePaymentDto']
+
+/** The invoice after a payment, the payment, and whether this call recorded it. */
+export type RecordInvoicePaymentResult = components['schemas']['SdkInvoicePaymentResponse']
+
+/** The body of `markInvoiceIssued`: the number and id the books gave the invoice. */
+export type MarkInvoiceIssuedRequest = components['schemas']['IssueInvoiceDto']
+
+/**
+ * A merchant you manage: an ordinary SolvaPay merchant that you created for a
+ * business you serve, and act for with your own key until the business claims it.
+ */
+export type SdkManagedMerchant = components['schemas']['SdkManagedMerchantResponse']
+
+/** A page of the merchants you manage, newest first. */
+export type SdkManagedMerchantList = components['schemas']['SdkManagedMerchantListResponse']
+
+type GeneratedCreateManagedMerchant = components['schemas']['CreateManagedMerchantDto']
+
+/** The body of `createManagedMerchant`. `businessType` defaults to `company`. */
+export type CreateManagedMerchantRequest = Omit<GeneratedCreateManagedMerchant, 'businessType'> & {
+  businessType?: GeneratedCreateManagedMerchant['businessType']
+}
+
+/** The filter and page of `listManagedMerchants`. */
+export type ListManagedMerchantsQuery = NonNullable<
+  operations['listManagedMerchants']['parameters']['query']
+>
+
+/** The body of `setMerchantPayee`: where the merchant's customers pay it. */
+export type SetMerchantPayeeRequest = components['schemas']['SetMerchantPayeeDto']
+
+/**
  * SDK-facing platform config (source: GET /v1/sdk/platform-config).
  *
  * Environment-aware platform values resolved against the authenticated
@@ -316,7 +375,71 @@ export interface SolvaPayClient {
    * Returns the subset of provider fields safe for browser consumption —
    * used by `<MandateText>`, `<CheckoutSummary>`, and trust signals.
    */
-  getMerchant?(): Promise<SdkMerchantResponse>
+  getMerchant?(params?: ActingFor): Promise<SdkMerchantResponse>
+
+  /**
+   * PUT /v1/sdk/merchant/payee: where a merchant you manage is paid, replacing
+   * what was stored. Only for a managed merchant, so `merchant` is required: a
+   * key cannot change its own merchant's payout details this way.
+   */
+  setMerchantPayee?(
+    params: SetMerchantPayeeRequest & Required<ActingFor>,
+  ): Promise<SdkManagedMerchant>
+
+  /**
+   * POST /v1/sdk/merchants: creates a merchant you manage, for a business you
+   * serve, or returns the one you already made for the same `externalRef`,
+   * unchanged. Sandbox keys only for now.
+   */
+  createManagedMerchant?(params: CreateManagedMerchantRequest): Promise<SdkManagedMerchant>
+
+  /** GET /v1/sdk/merchants: the merchants you manage, newest first. */
+  listManagedMerchants?(params?: ListManagedMerchantsQuery): Promise<SdkManagedMerchantList>
+
+  /** GET /v1/sdk/merchants/{ref}: one merchant you manage. */
+  getManagedMerchant?(params: { ref: string }): Promise<SdkManagedMerchant>
+
+  /**
+   * POST /v1/sdk/invoices: records an invoice. Calling it again with the same
+   * `externalRef` (an invoice from the books) or the same `idempotencyKey` (one
+   * from a checkout) returns the invoice already recorded; different content
+   * for the same invoice is refused with a 409.
+   */
+  createInvoice?(
+    params: CreateInvoiceRequest & ActingFor & { idempotencyKey?: string },
+  ): Promise<SdkInvoice>
+
+  /** GET /v1/sdk/invoices: invoices, newest first, optionally by `externalRef` or `status`. */
+  listInvoices?(params?: ListInvoicesQuery & ActingFor): Promise<SdkInvoiceList>
+
+  /** GET /v1/sdk/invoices/{ref}: one invoice. */
+  getInvoice?(params: { ref: string } & ActingFor): Promise<SdkInvoice>
+
+  /**
+   * POST /v1/sdk/invoices/{ref}/payments: records a payment made outside
+   * SolvaPay, such as a bank transfer seen in the books. The same `evidence.ref`
+   * twice records it once: the second call answers `recorded: false`.
+   */
+  recordInvoicePayment?(
+    params: RecordInvoicePaymentRequest & { ref: string } & ActingFor,
+  ): Promise<RecordInvoicePaymentResult>
+
+  /**
+   * POST /v1/sdk/invoices/{ref}/issued: the books gave a checkout invoice its
+   * number. Reporting the same values again is a no-op; other values are refused.
+   */
+  markInvoiceIssued?(
+    params: MarkInvoiceIssuedRequest & { ref: string } & ActingFor,
+  ): Promise<SdkInvoice>
+
+  /** POST /v1/sdk/invoices/{ref}/viewed: the payer opened the invoice. */
+  markInvoiceViewed?(params: { ref: string } & ActingFor): Promise<SdkInvoice>
+
+  /**
+   * POST /v1/sdk/invoices/{ref}/cancel: cancels an invoice. Cancelling one again
+   * is a no-op; a paid invoice is refused with a 409 `invoice_paid`.
+   */
+  cancelInvoice?(params: { ref: string } & ActingFor): Promise<SdkInvoice>
 
   /**
    * SDK-facing platform config (GET /v1/sdk/platform-config).

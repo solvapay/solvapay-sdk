@@ -220,6 +220,130 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/sdk/invoices': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List invoices
+     * @description Lists your invoices, newest first, optionally by `externalRef` or `status`.
+     */
+    get: operations['listInvoices']
+    put?: never
+    /**
+     * Create or update an invoice
+     * @description Creates an invoice, or updates the one with the same `externalRef`. While it is open or partially paid, the new content replaces the old and the amounts follow, for example after a credit note. A paid or cancelled invoice only accepts the content it already has. An invoice without `externalRef` needs an `idempotency-key` header. Answers 201 when it created the invoice and 200 when it found or updated it.
+     */
+    post: operations['createInvoice']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get an invoice
+     * @description Returns the invoice, its payments and the ways to pay what remains.
+     */
+    get: operations['getInvoice']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/cancel': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Cancel an invoice
+     * @description Cancels an open or partially paid invoice. Cancelling a cancelled invoice changes nothing; a paid invoice refuses.
+     */
+    post: operations['cancelInvoice']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/issued': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Report the number the books gave an invoice
+     * @description For an invoice that started at a checkout: after you create it in your own books, send the id and number they gave it. The invoice then holds them, later upserts can find it by `externalRef`, and `invoice.issued` is sent once. Reporting the same id and number again changes nothing. Use this rather than `POST /v1/sdk/invoices` with the books' id, which would create a second invoice. A cancelled invoice, an invoice already issued with other values, or an id another invoice holds, refuses.
+     */
+    post: operations['markInvoiceIssued']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/payments': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Record a payment on an invoice
+     * @description Records a payment seen outside SolvaPay, such as in your books. Partial payments add up. A payment beyond what remains is recorded and flags the invoice as overpaid. Sending the same `evidence.ref` again records nothing and returns the payment already recorded. A cancelled invoice refuses payments.
+     */
+    post: operations['recordInvoicePayment']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/viewed': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Mark an invoice as viewed
+     * @description Records when the payer first opened the invoice. Later calls change nothing.
+     */
+    post: operations['markInvoiceViewed']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/sdk/limits': {
     parameters: {
       query?: never
@@ -249,9 +373,73 @@ export interface paths {
     }
     /**
      * Get merchant identity for the authenticated provider
-     * @description Returns the subset of provider data safe to render in a customer-facing checkout: display name, legal name, support contact, terms and privacy URLs, and logo. Used by SDK components like MandateText and CheckoutSummary.
+     * @description Returns the subset of provider data safe to render in a customer-facing checkout: display name, legal name, support contact, terms and privacy URLs, and logo. Used by SDK components like MandateText and CheckoutSummary. With `X-SolvaPay-Merchant`, returns the identity of that managed merchant.
      */
     get: operations['getMerchant']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/merchant/payee': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Set where a managed merchant is paid
+     * @description Stores the accounts the customers of a merchant you manage pay it on, replacing what was stored. Bank transfer becomes an active payment method for the merchant, with no verification. Needs `X-SolvaPay-Merchant`: a secret key cannot change the accounts of its own merchant here.
+     */
+    put: operations['setMerchantPayee']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/merchants': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List the merchants you manage
+     * @description Newest first. Filter by `externalRef` to find the one for a business.
+     */
+    get: operations['listManagedMerchants']
+    put?: never
+    /**
+     * Create a merchant you manage
+     * @description Creates a merchant for a business you serve, with you as its manager. It needs no onboarding: it can hold invoices and payee accounts at once. `externalRef` is your own id for the business, and creating with the same one again returns the merchant already made, unchanged. Answers 201 when it created the merchant and 200 when it found it. Sandbox keys only for now.
+     */
+    post: operations['createManagedMerchant']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/merchants/{ref}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get a merchant you manage
+     * @description Returns the merchant, whether a person has claimed it, where its customers pay it, and how ready each payment method is.
+     */
+    get: operations['getManagedMerchant']
     put?: never
     post?: never
     delete?: never
@@ -1405,6 +1593,18 @@ export interface components {
        */
       sessionId: string
     }
+    CreateManagedMerchantDto: {
+      /**
+       * @default company
+       * @enum {string}
+       */
+      businessType: 'individual' | 'company'
+      country: string
+      externalRef: string
+      name: string
+      orgNumber?: string
+      vatNumber?: string
+    }
     CreatePaymentIntentDto: {
       amount?: number
       autoRecharge?: {
@@ -1798,6 +1998,10 @@ export interface components {
       reason?: string
       /** @description Whether the grant was recorded */
       success: boolean
+    }
+    IssueInvoiceDto: {
+      externalRef: string
+      number: string
     }
     LimitAutoRechargeDto: {
       /** @description Whether auto-recharge is enabled for this provider */
@@ -2289,6 +2493,16 @@ export interface components {
         value?: number
       }[]
     }
+    RecordInvoicePaymentDto: {
+      amount: number
+      evidence: {
+        description?: string
+        ref?: string
+      }
+      /** @enum {string} */
+      method: 'bank_transfer' | 'mobile_wallet' | 'card' | 'bank_payment' | 'other'
+      paidAt: string
+    }
     RecordMeterEventZodDto: {
       customerRef: string
       meterName: string
@@ -2308,6 +2522,289 @@ export interface components {
       setupClientSecret?: string
       /** @description Connected Stripe account ID */
       stripeAccountId?: string
+    }
+    SdkInvoiceAddress: {
+      city: string
+      /**
+       * ISO 3166-1 alpha-2
+       * @example SE
+       */
+      country: string
+      line1: string
+      line2?: string
+      postalCode: string
+      region?: string
+    }
+    SdkInvoiceLine: {
+      description: string
+      /** @example 1 */
+      quantity: number
+      /**
+       * Price of one unit before VAT, in minor units
+       * @example 100000
+       */
+      unitPrice: number
+      /**
+       * VAT rate in percent
+       * @example 25
+       */
+      vatRate: number
+    }
+    SdkInvoiceListResponse: {
+      invoices: components['schemas']['SdkInvoiceResponse'][]
+      /** @example 50 */
+      limit: number
+      /** @example 0 */
+      offset: number
+      /** @example 1 */
+      total: number
+    }
+    SdkInvoicePayee: {
+      accounts: components['schemas']['SdkInvoicePayeeAccount'][]
+      /** @example Example AB */
+      name?: string
+    }
+    SdkInvoicePayeeAccount: {
+      /** @description BIC, for an `iban` account */
+      bic?: string
+      /**
+       * @example se_bankgiro
+       * @enum {string}
+       */
+      scheme: 'se_bankgiro' | 'se_plusgiro' | 'iban'
+      /** @example 5050-1055 */
+      value: string
+    }
+    SdkInvoicePayer: {
+      /** @description The payer's SolvaPay account, once claimed */
+      accountRef?: string
+      address?: components['schemas']['SdkInvoiceAddress']
+      /**
+       * ISO 3166-1 alpha-2
+       * @example SE
+       */
+      country: string
+      /** @example ap@acme.example */
+      email?: string
+      /** @example Acme AB */
+      name: string
+      /** @example 556677-8899 */
+      orgNumber?: string
+      /** @example SE556677889901 */
+      vatNumber?: string
+    }
+    SdkInvoicePayment: {
+      /**
+       * Minor units of the invoice's currency
+       * @example 50000
+       */
+      amount: number
+      /**
+       * The part of this payment beyond what remained to pay
+       * @example 0
+       */
+      amountBeyondDue?: number
+      evidence?: components['schemas']['SdkInvoicePaymentEvidence']
+      /** @enum {string} */
+      method: 'bank_transfer' | 'mobile_wallet' | 'card' | 'bank_payment' | 'other'
+      paidAt: string
+      recordedAt: string
+      /** @example pay_A1B2C3D4 */
+      ref: string
+      /** @enum {string} */
+      source: 'solvapay' | 'external'
+    }
+    SdkInvoicePaymentEvidence: {
+      description?: string
+      /**
+       * The payment's id where it was seen
+       * @example books-payment-981
+       */
+      ref: string
+    }
+    SdkInvoicePaymentOption: {
+      accounts: components['schemas']['SdkInvoicePayeeAccount'][]
+      /**
+       * What remains to pay, in minor units
+       * @example 125000
+       */
+      amount: number
+      /** @example SEK */
+      currency: string
+      payeeName?: string
+      reference: components['schemas']['SdkInvoicePaymentReference']
+      /**
+       * How to pay. More types (`mobile_wallet`, `card`, `bank_payment`) are added later.
+       * @enum {string}
+       */
+      type: 'bank_transfer'
+    }
+    SdkInvoicePaymentReference: {
+      /**
+       * @example se_ocr
+       * @enum {string}
+       */
+      scheme: 'se_ocr' | 'no_kid' | 'rf' | 'none'
+      /**
+       * Absent when the scheme is `none`
+       * @example 1234567897
+       */
+      value?: string
+    }
+    SdkInvoicePaymentResponse: {
+      invoice: components['schemas']['SdkInvoiceResponse']
+      payment: components['schemas']['SdkInvoicePayment']
+      /** @description False when a payment with the same evidence ref was already recorded */
+      recorded: boolean
+    }
+    SdkInvoiceResponse: {
+      /** @example 125000 */
+      amountDue: number
+      /**
+       * Paid beyond the amount due
+       * @example 0
+       */
+      amountOverpaid: number
+      /** @example 0 */
+      amountPaid: number
+      /** @example 125000 */
+      amountRemaining: number
+      cancelledAt?: string
+      createdAt: string
+      /** @example SEK */
+      currency: string
+      /** @example 2026-12-31 */
+      dueDate: string
+      /**
+       * The invoice's id in the books
+       * @example 1042
+       */
+      externalRef?: string
+      /** @description When it first held both its id and its number in the books */
+      issuedAt?: string
+      /** @example 2026-12-01 */
+      issueDate: string
+      lines?: components['schemas']['SdkInvoiceLine'][]
+      /** @example 1042 */
+      number?: string
+      /** @enum {string} */
+      origin: 'books' | 'checkout'
+      /** @description Still outstanding after its due date */
+      overdue: boolean
+      /** @description More was paid than was due */
+      overpaid: boolean
+      paidAt?: string
+      payee?: components['schemas']['SdkInvoicePayee']
+      payer: components['schemas']['SdkInvoicePayer']
+      /** @description Ways to pay what remains; empty once nothing remains or it is cancelled */
+      paymentOptions: components['schemas']['SdkInvoicePaymentOption'][]
+      payments: components['schemas']['SdkInvoicePayment'][]
+      /** @example inv_A1B2C3D4 */
+      ref: string
+      reference: components['schemas']['SdkInvoicePaymentReference']
+      /** @enum {string} */
+      status: 'open' | 'partially_paid' | 'paid' | 'cancelled'
+      tax?: components['schemas']['SdkInvoiceTaxTotal'][]
+      /**
+       * Days to pay
+       * @example 30
+       */
+      terms?: number
+      updatedAt: string
+      /** @description When the payer first opened it */
+      viewedAt?: string
+    }
+    SdkInvoiceTaxTotal: {
+      /**
+       * VAT, in minor units
+       * @example 25000
+       */
+      amount: number
+      /**
+       * VAT rate in percent
+       * @example 25
+       */
+      rate: number
+      /**
+       * Amount before VAT, in minor units
+       * @example 100000
+       */
+      taxableAmount: number
+    }
+    SdkManagedMerchantListResponse: {
+      /** @example 50 */
+      limit: number
+      merchants: components['schemas']['SdkManagedMerchantResponse'][]
+      /** @example 0 */
+      offset: number
+      /** @example 1 */
+      total: number
+    }
+    SdkManagedMerchantResponse: {
+      /** @enum {string} */
+      businessType: 'individual' | 'company'
+      /** @description A person has taken ownership of the merchant */
+      claimed: boolean
+      /**
+       * ISO 3166-1 alpha-2
+       * @example SE
+       */
+      country: string
+      createdAt: string
+      /**
+       * Your own id for the business
+       * @example business-42
+       */
+      externalRef: string
+      /** @example Example AB */
+      name: string
+      /** @example 556677-8899 */
+      orgNumber?: string
+      /** @description Where its customers pay it directly */
+      payee?: components['schemas']['SdkMerchantPayee']
+      paymentMethods: components['schemas']['SdkMerchantPaymentMethod'][]
+      /**
+       * The merchant. Send it in `X-SolvaPay-Merchant` to act for it.
+       * @example prov_A1B2C3D4
+       */
+      ref: string
+      /** @example SE556677889901 */
+      vatNumber?: string
+    }
+    SdkMerchantPayee: {
+      accounts: components['schemas']['SdkMerchantPayeeAccount'][]
+      /** @example Example AB */
+      name?: string
+    }
+    SdkMerchantPayeeAccount: {
+      /** @description BIC, for an `iban` account */
+      bic?: string
+      /**
+       * @example se_bankgiro
+       * @enum {string}
+       */
+      scheme: 'se_bankgiro' | 'se_plusgiro' | 'iban'
+      /** @example 5050-1055 */
+      value: string
+    }
+    SdkMerchantPaymentMethod: {
+      /**
+       * What is missing before the method is active
+       * @example [
+       *       "payee"
+       *     ]
+       */
+      requires?: string[]
+      /**
+       * `active` when payers can use it. `unavailable` until what `requires` lists is in place.
+       * @enum {string}
+       */
+      status: 'active' | 'pending' | 'needs_info' | 'unavailable'
+      /**
+       * A way the merchant can be paid. `bank_transfer` today; more types (`mobile_wallet`, `card`) are added later.
+       * @example bank_transfer
+       */
+      type: string
     }
     SdkMerchantResponseDto: {
       /**
@@ -2815,6 +3312,15 @@ export interface components {
        */
       periodStart?: string
     }
+    SetMerchantPayeeDto: {
+      accounts: {
+        bic?: string
+        /** @enum {string} */
+        scheme: 'se_bankgiro' | 'se_plusgiro' | 'iban'
+        value: string
+      }[]
+      name?: string
+    }
     TaxBreakdownDto: {
       /** @description ISO 4217 currency code */
       currency: string
@@ -2985,6 +3491,59 @@ export interface components {
       /** @enum {string} */
       taxBehavior?: 'auto' | 'inclusive' | 'exclusive'
     }
+    UpsertInvoiceDto: {
+      amountDue: number
+      currency: string
+      dueDate?: string
+      externalRef?: string
+      issueDate: string
+      lines?: {
+        description: string
+        quantity: number
+        unitPrice: number
+        vatRate: number
+      }[]
+      number?: string
+      /** @enum {string} */
+      origin: 'books' | 'checkout'
+      payee?: {
+        accounts?: {
+          bic?: string
+          /** @enum {string} */
+          scheme: 'se_bankgiro' | 'se_plusgiro' | 'iban'
+          value: string
+        }[]
+        name?: string
+      }
+      payer: {
+        accountRef?: string
+        address?: {
+          city: string
+          country: string
+          line1: string
+          line2?: string
+          postalCode: string
+          region?: string
+        }
+        country?: string
+        /** Format: email */
+        email?: string
+        name?: string
+        orgNumber?: string
+        vatNumber?: string
+      }
+      reference: {
+        /** @enum {string} */
+        scheme?: 'se_ocr' | 'no_kid' | 'rf' | 'none'
+        value?: string
+      }
+      tax?: {
+        amount: number
+        rate: number
+        taxableAmount: number
+      }[]
+      terms?: number
+    }
     UsageRecordResponse: {
       creditDebit?:
         | components['schemas']['CreditDebitSuccessResponse']
@@ -3144,6 +3703,11 @@ export interface components {
        * @example true
        */
       livemode: boolean
+      /**
+       * Set only on events delivered to a manager: the merchant you manage that the event happened to (`prov_…`). The merchant's own endpoints receive the same event, with the same `id`, without it.
+       * @example prov_A1B2C3D4
+       */
+      merchant?: string
       /** @description Context about the triggering API request. */
       request: components['schemas']['WebhookEventRequestDto']
       /** @example purchase.created */
@@ -3186,6 +3750,11 @@ export interface components {
       | 'payment.canceled'
       | 'payment.disputed'
       | 'payment.dispute_closed'
+      | 'invoice.created'
+      | 'invoice.issued'
+      | 'invoice.partially_paid'
+      | 'invoice.paid'
+      | 'invoice.cancelled'
       | 'payout.paid'
       | 'payout.failed'
       | 'checkout_session.created'
@@ -4090,6 +4659,483 @@ export interface operations {
       }
     }
   }
+  listInvoices: {
+    parameters: {
+      query?: {
+        externalRef?: string
+        status?: 'open' | 'partially_paid' | 'paid' | 'cancelled'
+        limit?: number
+        offset?: number
+      }
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceListResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  createInvoice: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+        /** @description Required when `externalRef` is absent: a retry with the same key returns the same invoice */
+        'idempotency-key'?: string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpsertInvoiceDto']
+      }
+    }
+    responses: {
+      /** @description Invoice found or updated */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceResponse']
+        }
+      }
+      /** @description Invoice created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceResponse']
+        }
+      }
+      /** @description Invalid invoice */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The invoice is paid or cancelled, or its origin or currency differs */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  getInvoice: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+      }
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  cancelInvoice: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+      }
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The invoice is paid */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  markInvoiceIssued: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+      }
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IssueInvoiceDto']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The invoice is cancelled, already issued with another id or number, or the id belongs to another invoice */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  recordInvoicePayment: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+      }
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecordInvoicePaymentDto']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoicePaymentResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The invoice is cancelled, or the evidence ref was recorded with another amount */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  markInvoiceViewed: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+      }
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
   LimitsSdkController_checkLimits: {
     parameters: {
       query?: never
@@ -4162,7 +5208,10 @@ export interface operations {
   getMerchant: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -4196,6 +5245,262 @@ export interface operations {
         }
       }
       /** @description Provider not found in the requested environment. Body includes a `code` (`provider_not_found_in_environment`), the `requestedEnvironment`, and `providerExistsInSandbox` so the SDK / CLI can branch on the recovery path. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  setMerchantPayee: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetMerchantPayeeDto']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkManagedMerchantResponse']
+        }
+      }
+      /** @description Invalid payee, or no `X-SolvaPay-Merchant` header */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description No merchant you manage has this reference */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  listManagedMerchants: {
+    parameters: {
+      query?: {
+        externalRef?: string
+        limit?: number
+        offset?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkManagedMerchantListResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  createManagedMerchant: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateManagedMerchantDto']
+      }
+    }
+    responses: {
+      /** @description The merchant already made for this externalRef */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkManagedMerchantResponse']
+        }
+      }
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkManagedMerchantResponse']
+        }
+      }
+      /** @description Invalid merchant */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description A live key: managed merchants are sandbox only for now */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The externalRef names a merchant you no longer manage */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  getManagedMerchant: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Merchant reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkManagedMerchantResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description No merchant you manage has this reference */
       404: {
         headers: {
           [name: string]: unknown

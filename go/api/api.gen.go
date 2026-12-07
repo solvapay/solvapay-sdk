@@ -1010,6 +1010,24 @@ func (e CreateCustomerRequestTelephone1) Valid() bool {
 	}
 }
 
+// Defines values for CreateManagedMerchantDtoBusinessType.
+const (
+	CreateManagedMerchantDtoBusinessTypeCompany    CreateManagedMerchantDtoBusinessType = "company"
+	CreateManagedMerchantDtoBusinessTypeIndividual CreateManagedMerchantDtoBusinessType = "individual"
+)
+
+// Valid indicates whether the value is a known member of the CreateManagedMerchantDtoBusinessType enum.
+func (e CreateManagedMerchantDtoBusinessType) Valid() bool {
+	switch e {
+	case CreateManagedMerchantDtoBusinessTypeCompany:
+		return true
+	case CreateManagedMerchantDtoBusinessTypeIndividual:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreatePaymentIntentDtoAutoRechargeTriggerType.
 const (
 	CreatePaymentIntentDtoAutoRechargeTriggerTypeBalance CreatePaymentIntentDtoAutoRechargeTriggerType = "balance"
@@ -1687,13 +1705,13 @@ func (e GetCustomerSessionResponseStatus) Valid() bool {
 
 // Defines values for GetPaymentMethodResponseCardKind.
 const (
-	Card GetPaymentMethodResponseCardKind = "card"
+	GetPaymentMethodResponseCardKindCard GetPaymentMethodResponseCardKind = "card"
 )
 
 // Valid indicates whether the value is a known member of the GetPaymentMethodResponseCardKind enum.
 func (e GetPaymentMethodResponseCardKind) Valid() bool {
 	switch e {
-	case Card:
+	case GetPaymentMethodResponseCardKindCard:
 		return true
 	default:
 		return false
@@ -2249,6 +2267,243 @@ func (e PutAutoRechargeSdkDtoTriggerType) Valid() bool {
 	}
 }
 
+// Defines values for RecordInvoicePaymentDtoMethod.
+const (
+	RecordInvoicePaymentDtoMethodBankPayment  RecordInvoicePaymentDtoMethod = "bank_payment"
+	RecordInvoicePaymentDtoMethodBankTransfer RecordInvoicePaymentDtoMethod = "bank_transfer"
+	RecordInvoicePaymentDtoMethodCard         RecordInvoicePaymentDtoMethod = "card"
+	RecordInvoicePaymentDtoMethodMobileWallet RecordInvoicePaymentDtoMethod = "mobile_wallet"
+	RecordInvoicePaymentDtoMethodOther        RecordInvoicePaymentDtoMethod = "other"
+)
+
+// Valid indicates whether the value is a known member of the RecordInvoicePaymentDtoMethod enum.
+func (e RecordInvoicePaymentDtoMethod) Valid() bool {
+	switch e {
+	case RecordInvoicePaymentDtoMethodBankPayment:
+		return true
+	case RecordInvoicePaymentDtoMethodBankTransfer:
+		return true
+	case RecordInvoicePaymentDtoMethodCard:
+		return true
+	case RecordInvoicePaymentDtoMethodMobileWallet:
+		return true
+	case RecordInvoicePaymentDtoMethodOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkInvoicePayeeAccountScheme.
+const (
+	SdkInvoicePayeeAccountSchemeIban       SdkInvoicePayeeAccountScheme = "iban"
+	SdkInvoicePayeeAccountSchemeSeBankgiro SdkInvoicePayeeAccountScheme = "se_bankgiro"
+	SdkInvoicePayeeAccountSchemeSePlusgiro SdkInvoicePayeeAccountScheme = "se_plusgiro"
+)
+
+// Valid indicates whether the value is a known member of the SdkInvoicePayeeAccountScheme enum.
+func (e SdkInvoicePayeeAccountScheme) Valid() bool {
+	switch e {
+	case SdkInvoicePayeeAccountSchemeIban:
+		return true
+	case SdkInvoicePayeeAccountSchemeSeBankgiro:
+		return true
+	case SdkInvoicePayeeAccountSchemeSePlusgiro:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkInvoicePaymentMethod.
+const (
+	SdkInvoicePaymentMethodBankPayment  SdkInvoicePaymentMethod = "bank_payment"
+	SdkInvoicePaymentMethodBankTransfer SdkInvoicePaymentMethod = "bank_transfer"
+	SdkInvoicePaymentMethodCard         SdkInvoicePaymentMethod = "card"
+	SdkInvoicePaymentMethodMobileWallet SdkInvoicePaymentMethod = "mobile_wallet"
+	SdkInvoicePaymentMethodOther        SdkInvoicePaymentMethod = "other"
+)
+
+// Valid indicates whether the value is a known member of the SdkInvoicePaymentMethod enum.
+func (e SdkInvoicePaymentMethod) Valid() bool {
+	switch e {
+	case SdkInvoicePaymentMethodBankPayment:
+		return true
+	case SdkInvoicePaymentMethodBankTransfer:
+		return true
+	case SdkInvoicePaymentMethodCard:
+		return true
+	case SdkInvoicePaymentMethodMobileWallet:
+		return true
+	case SdkInvoicePaymentMethodOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkInvoicePaymentSource.
+const (
+	External SdkInvoicePaymentSource = "external"
+	Solvapay SdkInvoicePaymentSource = "solvapay"
+)
+
+// Valid indicates whether the value is a known member of the SdkInvoicePaymentSource enum.
+func (e SdkInvoicePaymentSource) Valid() bool {
+	switch e {
+	case External:
+		return true
+	case Solvapay:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkInvoicePaymentOptionType.
+const (
+	SdkInvoicePaymentOptionTypeBankTransfer SdkInvoicePaymentOptionType = "bank_transfer"
+)
+
+// Valid indicates whether the value is a known member of the SdkInvoicePaymentOptionType enum.
+func (e SdkInvoicePaymentOptionType) Valid() bool {
+	switch e {
+	case SdkInvoicePaymentOptionTypeBankTransfer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkInvoicePaymentReferenceScheme.
+const (
+	SdkInvoicePaymentReferenceSchemeNoKid SdkInvoicePaymentReferenceScheme = "no_kid"
+	SdkInvoicePaymentReferenceSchemeNone  SdkInvoicePaymentReferenceScheme = "none"
+	SdkInvoicePaymentReferenceSchemeRf    SdkInvoicePaymentReferenceScheme = "rf"
+	SdkInvoicePaymentReferenceSchemeSeOcr SdkInvoicePaymentReferenceScheme = "se_ocr"
+)
+
+// Valid indicates whether the value is a known member of the SdkInvoicePaymentReferenceScheme enum.
+func (e SdkInvoicePaymentReferenceScheme) Valid() bool {
+	switch e {
+	case SdkInvoicePaymentReferenceSchemeNoKid:
+		return true
+	case SdkInvoicePaymentReferenceSchemeNone:
+		return true
+	case SdkInvoicePaymentReferenceSchemeRf:
+		return true
+	case SdkInvoicePaymentReferenceSchemeSeOcr:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkInvoiceResponseOrigin.
+const (
+	SdkInvoiceResponseOriginBooks    SdkInvoiceResponseOrigin = "books"
+	SdkInvoiceResponseOriginCheckout SdkInvoiceResponseOrigin = "checkout"
+)
+
+// Valid indicates whether the value is a known member of the SdkInvoiceResponseOrigin enum.
+func (e SdkInvoiceResponseOrigin) Valid() bool {
+	switch e {
+	case SdkInvoiceResponseOriginBooks:
+		return true
+	case SdkInvoiceResponseOriginCheckout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkInvoiceResponseStatus.
+const (
+	SdkInvoiceResponseStatusCancelled     SdkInvoiceResponseStatus = "cancelled"
+	SdkInvoiceResponseStatusOpen          SdkInvoiceResponseStatus = "open"
+	SdkInvoiceResponseStatusPaid          SdkInvoiceResponseStatus = "paid"
+	SdkInvoiceResponseStatusPartiallyPaid SdkInvoiceResponseStatus = "partially_paid"
+)
+
+// Valid indicates whether the value is a known member of the SdkInvoiceResponseStatus enum.
+func (e SdkInvoiceResponseStatus) Valid() bool {
+	switch e {
+	case SdkInvoiceResponseStatusCancelled:
+		return true
+	case SdkInvoiceResponseStatusOpen:
+		return true
+	case SdkInvoiceResponseStatusPaid:
+		return true
+	case SdkInvoiceResponseStatusPartiallyPaid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkManagedMerchantResponseBusinessType.
+const (
+	SdkManagedMerchantResponseBusinessTypeCompany    SdkManagedMerchantResponseBusinessType = "company"
+	SdkManagedMerchantResponseBusinessTypeIndividual SdkManagedMerchantResponseBusinessType = "individual"
+)
+
+// Valid indicates whether the value is a known member of the SdkManagedMerchantResponseBusinessType enum.
+func (e SdkManagedMerchantResponseBusinessType) Valid() bool {
+	switch e {
+	case SdkManagedMerchantResponseBusinessTypeCompany:
+		return true
+	case SdkManagedMerchantResponseBusinessTypeIndividual:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkMerchantPayeeAccountScheme.
+const (
+	SdkMerchantPayeeAccountSchemeIban       SdkMerchantPayeeAccountScheme = "iban"
+	SdkMerchantPayeeAccountSchemeSeBankgiro SdkMerchantPayeeAccountScheme = "se_bankgiro"
+	SdkMerchantPayeeAccountSchemeSePlusgiro SdkMerchantPayeeAccountScheme = "se_plusgiro"
+)
+
+// Valid indicates whether the value is a known member of the SdkMerchantPayeeAccountScheme enum.
+func (e SdkMerchantPayeeAccountScheme) Valid() bool {
+	switch e {
+	case SdkMerchantPayeeAccountSchemeIban:
+		return true
+	case SdkMerchantPayeeAccountSchemeSeBankgiro:
+		return true
+	case SdkMerchantPayeeAccountSchemeSePlusgiro:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkMerchantPaymentMethodStatus.
+const (
+	SdkMerchantPaymentMethodStatusActive      SdkMerchantPaymentMethodStatus = "active"
+	SdkMerchantPaymentMethodStatusNeedsInfo   SdkMerchantPaymentMethodStatus = "needs_info"
+	SdkMerchantPaymentMethodStatusPending     SdkMerchantPaymentMethodStatus = "pending"
+	SdkMerchantPaymentMethodStatusUnavailable SdkMerchantPaymentMethodStatus = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the SdkMerchantPaymentMethodStatus enum.
+func (e SdkMerchantPaymentMethodStatus) Valid() bool {
+	switch e {
+	case SdkMerchantPaymentMethodStatusActive:
+		return true
+	case SdkMerchantPaymentMethodStatusNeedsInfo:
+		return true
+	case SdkMerchantPaymentMethodStatusPending:
+		return true
+	case SdkMerchantPaymentMethodStatusUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SdkPaymentIntentListItemStatus.
 const (
 	SdkPaymentIntentListItemStatusCancelled             SdkPaymentIntentListItemStatus = "cancelled"
@@ -2393,6 +2648,27 @@ func (e SdkPurchaseResponseOrigin) Valid() bool {
 	case SdkPurchaseResponseOriginOneTime:
 		return true
 	case SdkPurchaseResponseOriginPaid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetMerchantPayeeDtoAccountsScheme.
+const (
+	SetMerchantPayeeDtoAccountsSchemeIban       SetMerchantPayeeDtoAccountsScheme = "iban"
+	SetMerchantPayeeDtoAccountsSchemeSeBankgiro SetMerchantPayeeDtoAccountsScheme = "se_bankgiro"
+	SetMerchantPayeeDtoAccountsSchemeSePlusgiro SetMerchantPayeeDtoAccountsScheme = "se_plusgiro"
+)
+
+// Valid indicates whether the value is a known member of the SetMerchantPayeeDtoAccountsScheme enum.
+func (e SetMerchantPayeeDtoAccountsScheme) Valid() bool {
+	switch e {
+	case SetMerchantPayeeDtoAccountsSchemeIban:
+		return true
+	case SetMerchantPayeeDtoAccountsSchemeSeBankgiro:
+		return true
+	case SetMerchantPayeeDtoAccountsSchemeSePlusgiro:
 		return true
 	default:
 		return false
@@ -2894,6 +3170,69 @@ func (e UpdateProductRequestTaxBehavior) Valid() bool {
 	}
 }
 
+// Defines values for UpsertInvoiceDtoOrigin.
+const (
+	UpsertInvoiceDtoOriginBooks    UpsertInvoiceDtoOrigin = "books"
+	UpsertInvoiceDtoOriginCheckout UpsertInvoiceDtoOrigin = "checkout"
+)
+
+// Valid indicates whether the value is a known member of the UpsertInvoiceDtoOrigin enum.
+func (e UpsertInvoiceDtoOrigin) Valid() bool {
+	switch e {
+	case UpsertInvoiceDtoOriginBooks:
+		return true
+	case UpsertInvoiceDtoOriginCheckout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpsertInvoiceDtoPayeeAccountsScheme.
+const (
+	UpsertInvoiceDtoPayeeAccountsSchemeIban       UpsertInvoiceDtoPayeeAccountsScheme = "iban"
+	UpsertInvoiceDtoPayeeAccountsSchemeSeBankgiro UpsertInvoiceDtoPayeeAccountsScheme = "se_bankgiro"
+	UpsertInvoiceDtoPayeeAccountsSchemeSePlusgiro UpsertInvoiceDtoPayeeAccountsScheme = "se_plusgiro"
+)
+
+// Valid indicates whether the value is a known member of the UpsertInvoiceDtoPayeeAccountsScheme enum.
+func (e UpsertInvoiceDtoPayeeAccountsScheme) Valid() bool {
+	switch e {
+	case UpsertInvoiceDtoPayeeAccountsSchemeIban:
+		return true
+	case UpsertInvoiceDtoPayeeAccountsSchemeSeBankgiro:
+		return true
+	case UpsertInvoiceDtoPayeeAccountsSchemeSePlusgiro:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpsertInvoiceDtoReferenceScheme.
+const (
+	UpsertInvoiceDtoReferenceSchemeNoKid UpsertInvoiceDtoReferenceScheme = "no_kid"
+	UpsertInvoiceDtoReferenceSchemeNone  UpsertInvoiceDtoReferenceScheme = "none"
+	UpsertInvoiceDtoReferenceSchemeRf    UpsertInvoiceDtoReferenceScheme = "rf"
+	UpsertInvoiceDtoReferenceSchemeSeOcr UpsertInvoiceDtoReferenceScheme = "se_ocr"
+)
+
+// Valid indicates whether the value is a known member of the UpsertInvoiceDtoReferenceScheme enum.
+func (e UpsertInvoiceDtoReferenceScheme) Valid() bool {
+	switch e {
+	case UpsertInvoiceDtoReferenceSchemeNoKid:
+		return true
+	case UpsertInvoiceDtoReferenceSchemeNone:
+		return true
+	case UpsertInvoiceDtoReferenceSchemeRf:
+		return true
+	case UpsertInvoiceDtoReferenceSchemeSeOcr:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UsageReportResponseDtoCurrency.
 const (
 	UsageReportResponseDtoCurrencyUSD UsageReportResponseDtoCurrency = "USD"
@@ -3011,6 +3350,11 @@ const (
 	CustomerCreditToppedUp        WebhookEventType = "customer.credit.topped_up"
 	CustomerDeleted               WebhookEventType = "customer.deleted"
 	CustomerUpdated               WebhookEventType = "customer.updated"
+	InvoiceCancelled              WebhookEventType = "invoice.cancelled"
+	InvoiceCreated                WebhookEventType = "invoice.created"
+	InvoiceIssued                 WebhookEventType = "invoice.issued"
+	InvoicePaid                   WebhookEventType = "invoice.paid"
+	InvoicePartiallyPaid          WebhookEventType = "invoice.partially_paid"
 	PaymentCanceled               WebhookEventType = "payment.canceled"
 	PaymentDisputeClosed          WebhookEventType = "payment.dispute_closed"
 	PaymentDisputed               WebhookEventType = "payment.disputed"
@@ -3075,6 +3419,16 @@ func (e WebhookEventType) Valid() bool {
 	case CustomerDeleted:
 		return true
 	case CustomerUpdated:
+		return true
+	case InvoiceCancelled:
+		return true
+	case InvoiceCreated:
+		return true
+	case InvoiceIssued:
+		return true
+	case InvoicePaid:
+		return true
+	case InvoicePartiallyPaid:
 		return true
 	case PaymentCanceled:
 		return true
@@ -3143,6 +3497,30 @@ func (e WebhookEventType) Valid() bool {
 	case UsageRecorded:
 		return true
 	case UsageReset:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListInvoicesParamsStatus.
+const (
+	ListInvoicesParamsStatusCancelled     ListInvoicesParamsStatus = "cancelled"
+	ListInvoicesParamsStatusOpen          ListInvoicesParamsStatus = "open"
+	ListInvoicesParamsStatusPaid          ListInvoicesParamsStatus = "paid"
+	ListInvoicesParamsStatusPartiallyPaid ListInvoicesParamsStatus = "partially_paid"
+)
+
+// Valid indicates whether the value is a known member of the ListInvoicesParamsStatus enum.
+func (e ListInvoicesParamsStatus) Valid() bool {
+	switch e {
+	case ListInvoicesParamsStatusCancelled:
+		return true
+	case ListInvoicesParamsStatusOpen:
+		return true
+	case ListInvoicesParamsStatusPaid:
+		return true
+	case ListInvoicesParamsStatusPartiallyPaid:
 		return true
 	default:
 		return false
@@ -3983,6 +4361,19 @@ type CreateCustomerSessionResponse struct {
 	SessionId string `json:"sessionId"`
 }
 
+// CreateManagedMerchantDto defines model for CreateManagedMerchantDto.
+type CreateManagedMerchantDto struct {
+	BusinessType *CreateManagedMerchantDtoBusinessType `json:"businessType,omitempty"`
+	Country      string                                `json:"country"`
+	ExternalRef  string                                `json:"externalRef"`
+	Name         string                                `json:"name"`
+	OrgNumber    *string                               `json:"orgNumber,omitempty"`
+	VatNumber    *string                               `json:"vatNumber,omitempty"`
+}
+
+// CreateManagedMerchantDtoBusinessType defines model for CreateManagedMerchantDto.BusinessType.
+type CreateManagedMerchantDtoBusinessType string
+
 // CreatePaymentIntentDto defines model for CreatePaymentIntentDto.
 type CreatePaymentIntentDto struct {
 	Amount       *int `json:"amount,omitempty"`
@@ -4551,6 +4942,12 @@ type GrantCustomerCreditsResponse struct {
 
 	// Success Whether the grant was recorded
 	Success bool `json:"success"`
+}
+
+// IssueInvoiceDto defines model for IssueInvoiceDto.
+type IssueInvoiceDto struct {
+	ExternalRef string `json:"externalRef"`
+	Number      string `json:"number"`
 }
 
 // LimitAutoRechargeDto defines model for LimitAutoRechargeDto.
@@ -5222,6 +5619,31 @@ type RecordEventResponse struct {
 	Success *bool `json:"success,omitempty"`
 }
 
+// RecordInvoicePaymentDto defines model for RecordInvoicePaymentDto.
+type RecordInvoicePaymentDto struct {
+	Amount   int `json:"amount"`
+	Evidence struct {
+		Description *string `json:"description,omitempty"`
+		Ref         *string `json:"ref,omitempty"`
+	} `json:"evidence"`
+	Method RecordInvoicePaymentDtoMethod  `json:"method"`
+	PaidAt RecordInvoicePaymentDto_PaidAt `json:"paidAt"`
+}
+
+// RecordInvoicePaymentDtoMethod defines model for RecordInvoicePaymentDto.Method.
+type RecordInvoicePaymentDtoMethod string
+
+// RecordInvoicePaymentDtoPaidAt0 defines model for RecordInvoicePaymentDto.PaidAt.0.
+type RecordInvoicePaymentDtoPaidAt0 = string
+
+// RecordInvoicePaymentDtoPaidAt1 defines model for RecordInvoicePaymentDto.PaidAt.1.
+type RecordInvoicePaymentDtoPaidAt1 = string
+
+// RecordInvoicePaymentDto_PaidAt defines model for RecordInvoicePaymentDto.PaidAt.
+type RecordInvoicePaymentDto_PaidAt struct {
+	union json.RawMessage
+}
+
 // RecordMeterEventZodDto defines model for RecordMeterEventZodDto.
 type RecordMeterEventZodDto struct {
 	CustomerRef string                  `json:"customerRef"`
@@ -5246,6 +5668,368 @@ type SaveAutoRechargeResponse struct {
 	// StripeAccountId Connected Stripe account ID
 	StripeAccountId *string `json:"stripeAccountId,omitempty"`
 }
+
+// SdkInvoiceAddress defines model for SdkInvoiceAddress.
+type SdkInvoiceAddress struct {
+	City string `json:"city"`
+
+	// Country ISO 3166-1 alpha-2
+	//
+	// Example: SE
+	Country    string  `json:"country"`
+	Line1      string  `json:"line1"`
+	Line2      *string `json:"line2,omitempty"`
+	PostalCode string  `json:"postalCode"`
+	Region     *string `json:"region,omitempty"`
+}
+
+// SdkInvoiceLine defines model for SdkInvoiceLine.
+type SdkInvoiceLine struct {
+	Description string `json:"description"`
+
+	// Quantity Example: 1
+	Quantity float32 `json:"quantity"`
+
+	// UnitPrice Price of one unit before VAT, in minor units
+	//
+	// Example: 100000
+	UnitPrice float32 `json:"unitPrice"`
+
+	// VatRate VAT rate in percent
+	//
+	// Example: 25
+	VatRate float32 `json:"vatRate"`
+}
+
+// SdkInvoiceListResponse defines model for SdkInvoiceListResponse.
+type SdkInvoiceListResponse struct {
+	Invoices []SdkInvoiceResponse `json:"invoices"`
+
+	// Limit Example: 50
+	Limit float32 `json:"limit"`
+
+	// Offset Example: 0
+	Offset float32 `json:"offset"`
+
+	// Total Example: 1
+	Total float32 `json:"total"`
+}
+
+// SdkInvoicePayee defines model for SdkInvoicePayee.
+type SdkInvoicePayee struct {
+	Accounts []SdkInvoicePayeeAccount `json:"accounts"`
+
+	// Name Example: Example AB
+	Name *string `json:"name,omitempty"`
+}
+
+// SdkInvoicePayeeAccount defines model for SdkInvoicePayeeAccount.
+type SdkInvoicePayeeAccount struct {
+	// Bic BIC, for an `iban` account
+	Bic *string `json:"bic,omitempty"`
+
+	// Scheme Example: se_bankgiro
+	Scheme SdkInvoicePayeeAccountScheme `json:"scheme"`
+
+	// Value Example: 5050-1055
+	Value string `json:"value"`
+}
+
+// SdkInvoicePayeeAccountScheme Example: se_bankgiro
+type SdkInvoicePayeeAccountScheme string
+
+// SdkInvoicePayer defines model for SdkInvoicePayer.
+type SdkInvoicePayer struct {
+	// AccountRef The payer's SolvaPay account, once claimed
+	AccountRef *string            `json:"accountRef,omitempty"`
+	Address    *SdkInvoiceAddress `json:"address,omitempty"`
+
+	// Country ISO 3166-1 alpha-2
+	//
+	// Example: SE
+	Country string `json:"country"`
+
+	// Email Example: ap@acme.example
+	Email *string `json:"email,omitempty"`
+
+	// Name Example: Acme AB
+	Name string `json:"name"`
+
+	// OrgNumber Example: 556677-8899
+	OrgNumber *string `json:"orgNumber,omitempty"`
+
+	// VatNumber Example: SE556677889901
+	VatNumber *string `json:"vatNumber,omitempty"`
+}
+
+// SdkInvoicePayment defines model for SdkInvoicePayment.
+type SdkInvoicePayment struct {
+	// Amount Minor units of the invoice's currency
+	//
+	// Example: 50000
+	Amount float32 `json:"amount"`
+
+	// AmountBeyondDue The part of this payment beyond what remained to pay
+	//
+	// Example: 0
+	AmountBeyondDue *float32                   `json:"amountBeyondDue,omitempty"`
+	Evidence        *SdkInvoicePaymentEvidence `json:"evidence,omitempty"`
+	Method          SdkInvoicePaymentMethod    `json:"method"`
+	PaidAt          string                     `json:"paidAt"`
+	RecordedAt      string                     `json:"recordedAt"`
+
+	// Ref Example: pay_A1B2C3D4
+	Ref    string                  `json:"ref"`
+	Source SdkInvoicePaymentSource `json:"source"`
+}
+
+// SdkInvoicePaymentMethod defines model for SdkInvoicePayment.Method.
+type SdkInvoicePaymentMethod string
+
+// SdkInvoicePaymentSource defines model for SdkInvoicePayment.Source.
+type SdkInvoicePaymentSource string
+
+// SdkInvoicePaymentEvidence defines model for SdkInvoicePaymentEvidence.
+type SdkInvoicePaymentEvidence struct {
+	Description *string `json:"description,omitempty"`
+
+	// Ref The payment's id where it was seen
+	//
+	// Example: books-payment-981
+	Ref string `json:"ref"`
+}
+
+// SdkInvoicePaymentOption defines model for SdkInvoicePaymentOption.
+type SdkInvoicePaymentOption struct {
+	Accounts []SdkInvoicePayeeAccount `json:"accounts"`
+
+	// Amount What remains to pay, in minor units
+	//
+	// Example: 125000
+	Amount float32 `json:"amount"`
+
+	// Currency Example: SEK
+	Currency  string                     `json:"currency"`
+	PayeeName *string                    `json:"payeeName,omitempty"`
+	Reference SdkInvoicePaymentReference `json:"reference"`
+
+	// Type How to pay. More types (`mobile_wallet`, `card`, `bank_payment`) are added later.
+	Type SdkInvoicePaymentOptionType `json:"type"`
+}
+
+// SdkInvoicePaymentOptionType How to pay. More types (`mobile_wallet`, `card`, `bank_payment`) are added later.
+type SdkInvoicePaymentOptionType string
+
+// SdkInvoicePaymentReference defines model for SdkInvoicePaymentReference.
+type SdkInvoicePaymentReference struct {
+	// Scheme Example: se_ocr
+	Scheme SdkInvoicePaymentReferenceScheme `json:"scheme"`
+
+	// Value Absent when the scheme is `none`
+	//
+	// Example: 1234567897
+	Value *string `json:"value,omitempty"`
+}
+
+// SdkInvoicePaymentReferenceScheme Example: se_ocr
+type SdkInvoicePaymentReferenceScheme string
+
+// SdkInvoicePaymentResponse defines model for SdkInvoicePaymentResponse.
+type SdkInvoicePaymentResponse struct {
+	Invoice SdkInvoiceResponse `json:"invoice"`
+	Payment SdkInvoicePayment  `json:"payment"`
+
+	// Recorded False when a payment with the same evidence ref was already recorded
+	Recorded bool `json:"recorded"`
+}
+
+// SdkInvoiceResponse defines model for SdkInvoiceResponse.
+type SdkInvoiceResponse struct {
+	// AmountDue Example: 125000
+	AmountDue float32 `json:"amountDue"`
+
+	// AmountOverpaid Paid beyond the amount due
+	//
+	// Example: 0
+	AmountOverpaid float32 `json:"amountOverpaid"`
+
+	// AmountPaid Example: 0
+	AmountPaid float32 `json:"amountPaid"`
+
+	// AmountRemaining Example: 125000
+	AmountRemaining float32 `json:"amountRemaining"`
+	CancelledAt     *string `json:"cancelledAt,omitempty"`
+	CreatedAt       string  `json:"createdAt"`
+
+	// Currency Example: SEK
+	Currency string `json:"currency"`
+
+	// DueDate Example: 2026-12-31
+	DueDate string `json:"dueDate"`
+
+	// ExternalRef The invoice's id in the books
+	//
+	// Example: 1042
+	ExternalRef *string `json:"externalRef,omitempty"`
+
+	// IssueDate Example: 2026-12-01
+	IssueDate string `json:"issueDate"`
+
+	// IssuedAt When it first held both its id and its number in the books
+	IssuedAt *string           `json:"issuedAt,omitempty"`
+	Lines    *[]SdkInvoiceLine `json:"lines,omitempty"`
+
+	// Number Example: 1042
+	Number *string                  `json:"number,omitempty"`
+	Origin SdkInvoiceResponseOrigin `json:"origin"`
+
+	// Overdue Still outstanding after its due date
+	Overdue bool `json:"overdue"`
+
+	// Overpaid More was paid than was due
+	Overpaid bool             `json:"overpaid"`
+	PaidAt   *string          `json:"paidAt,omitempty"`
+	Payee    *SdkInvoicePayee `json:"payee,omitempty"`
+	Payer    SdkInvoicePayer  `json:"payer"`
+
+	// PaymentOptions Ways to pay what remains; empty once nothing remains or it is cancelled
+	PaymentOptions []SdkInvoicePaymentOption `json:"paymentOptions"`
+	Payments       []SdkInvoicePayment       `json:"payments"`
+
+	// Ref Example: inv_A1B2C3D4
+	Ref       string                     `json:"ref"`
+	Reference SdkInvoicePaymentReference `json:"reference"`
+	Status    SdkInvoiceResponseStatus   `json:"status"`
+	Tax       *[]SdkInvoiceTaxTotal      `json:"tax,omitempty"`
+
+	// Terms Days to pay
+	//
+	// Example: 30
+	Terms     *float32 `json:"terms,omitempty"`
+	UpdatedAt string   `json:"updatedAt"`
+
+	// ViewedAt When the payer first opened it
+	ViewedAt *string `json:"viewedAt,omitempty"`
+}
+
+// SdkInvoiceResponseOrigin defines model for SdkInvoiceResponse.Origin.
+type SdkInvoiceResponseOrigin string
+
+// SdkInvoiceResponseStatus defines model for SdkInvoiceResponse.Status.
+type SdkInvoiceResponseStatus string
+
+// SdkInvoiceTaxTotal defines model for SdkInvoiceTaxTotal.
+type SdkInvoiceTaxTotal struct {
+	// Amount VAT, in minor units
+	//
+	// Example: 25000
+	Amount float32 `json:"amount"`
+
+	// Rate VAT rate in percent
+	//
+	// Example: 25
+	Rate float32 `json:"rate"`
+
+	// TaxableAmount Amount before VAT, in minor units
+	//
+	// Example: 100000
+	TaxableAmount float32 `json:"taxableAmount"`
+}
+
+// SdkManagedMerchantListResponse defines model for SdkManagedMerchantListResponse.
+type SdkManagedMerchantListResponse struct {
+	// Limit Example: 50
+	Limit     float32                      `json:"limit"`
+	Merchants []SdkManagedMerchantResponse `json:"merchants"`
+
+	// Offset Example: 0
+	Offset float32 `json:"offset"`
+
+	// Total Example: 1
+	Total float32 `json:"total"`
+}
+
+// SdkManagedMerchantResponse defines model for SdkManagedMerchantResponse.
+type SdkManagedMerchantResponse struct {
+	BusinessType SdkManagedMerchantResponseBusinessType `json:"businessType"`
+
+	// Claimed A person has taken ownership of the merchant
+	Claimed bool `json:"claimed"`
+
+	// Country ISO 3166-1 alpha-2
+	//
+	// Example: SE
+	Country   string `json:"country"`
+	CreatedAt string `json:"createdAt"`
+
+	// ExternalRef Your own id for the business
+	//
+	// Example: business-42
+	ExternalRef string `json:"externalRef"`
+
+	// Name Example: Example AB
+	Name string `json:"name"`
+
+	// OrgNumber Example: 556677-8899
+	OrgNumber *string `json:"orgNumber,omitempty"`
+
+	// Payee Where its customers pay it directly
+	Payee          *SdkMerchantPayee          `json:"payee,omitempty"`
+	PaymentMethods []SdkMerchantPaymentMethod `json:"paymentMethods"`
+
+	// Ref The merchant. Send it in `X-SolvaPay-Merchant` to act for it.
+	//
+	// Example: prov_A1B2C3D4
+	Ref string `json:"ref"`
+
+	// VatNumber Example: SE556677889901
+	VatNumber *string `json:"vatNumber,omitempty"`
+}
+
+// SdkManagedMerchantResponseBusinessType defines model for SdkManagedMerchantResponse.BusinessType.
+type SdkManagedMerchantResponseBusinessType string
+
+// SdkMerchantPayee defines model for SdkMerchantPayee.
+type SdkMerchantPayee struct {
+	Accounts []SdkMerchantPayeeAccount `json:"accounts"`
+
+	// Name Example: Example AB
+	Name *string `json:"name,omitempty"`
+}
+
+// SdkMerchantPayeeAccount defines model for SdkMerchantPayeeAccount.
+type SdkMerchantPayeeAccount struct {
+	// Bic BIC, for an `iban` account
+	Bic *string `json:"bic,omitempty"`
+
+	// Scheme Example: se_bankgiro
+	Scheme SdkMerchantPayeeAccountScheme `json:"scheme"`
+
+	// Value Example: 5050-1055
+	Value string `json:"value"`
+}
+
+// SdkMerchantPayeeAccountScheme Example: se_bankgiro
+type SdkMerchantPayeeAccountScheme string
+
+// SdkMerchantPaymentMethod defines model for SdkMerchantPaymentMethod.
+type SdkMerchantPaymentMethod struct {
+	// Requires What is missing before the method is active
+	//
+	// Example: ["payee"]
+	Requires *[]string `json:"requires,omitempty"`
+
+	// Status `active` when payers can use it. `unavailable` until what `requires` lists is in place.
+	Status SdkMerchantPaymentMethodStatus `json:"status"`
+
+	// Type A way the merchant can be paid. `bank_transfer` today; more types (`mobile_wallet`, `card`) are added later.
+	//
+	// Example: bank_transfer
+	Type string `json:"type"`
+}
+
+// SdkMerchantPaymentMethodStatus `active` when payers can use it. `unavailable` until what `requires` lists is in place.
+type SdkMerchantPaymentMethodStatus string
 
 // SdkMerchantResponseDto defines model for SdkMerchantResponseDto.
 type SdkMerchantResponseDto struct {
@@ -5766,6 +6550,19 @@ type SdkUsagePeriodDto struct {
 	PeriodStart *string `json:"periodStart,omitempty"`
 }
 
+// SetMerchantPayeeDto defines model for SetMerchantPayeeDto.
+type SetMerchantPayeeDto struct {
+	Accounts []struct {
+		Bic    *string                           `json:"bic,omitempty"`
+		Scheme SetMerchantPayeeDtoAccountsScheme `json:"scheme"`
+		Value  string                            `json:"value"`
+	} `json:"accounts"`
+	Name *string `json:"name,omitempty"`
+}
+
+// SetMerchantPayeeDtoAccountsScheme defines model for SetMerchantPayeeDto.Accounts.Scheme.
+type SetMerchantPayeeDtoAccountsScheme string
+
 // TaxBreakdownDto defines model for TaxBreakdownDto.
 type TaxBreakdownDto struct {
 	// Currency ISO 4217 currency code
@@ -6021,6 +6818,66 @@ type UpdateProductRequest struct {
 
 // UpdateProductRequestTaxBehavior defines model for UpdateProductRequest.TaxBehavior.
 type UpdateProductRequestTaxBehavior string
+
+// UpsertInvoiceDto defines model for UpsertInvoiceDto.
+type UpsertInvoiceDto struct {
+	AmountDue   int     `json:"amountDue"`
+	Currency    string  `json:"currency"`
+	DueDate     *string `json:"dueDate,omitempty"`
+	ExternalRef *string `json:"externalRef,omitempty"`
+	IssueDate   string  `json:"issueDate"`
+	Lines       *[]struct {
+		Description string  `json:"description"`
+		Quantity    float32 `json:"quantity"`
+		UnitPrice   int     `json:"unitPrice"`
+		VatRate     float32 `json:"vatRate"`
+	} `json:"lines,omitempty"`
+	Number *string                `json:"number,omitempty"`
+	Origin UpsertInvoiceDtoOrigin `json:"origin"`
+	Payee  *struct {
+		Accounts *[]struct {
+			Bic    *string                             `json:"bic,omitempty"`
+			Scheme UpsertInvoiceDtoPayeeAccountsScheme `json:"scheme"`
+			Value  string                              `json:"value"`
+		} `json:"accounts,omitempty"`
+		Name *string `json:"name,omitempty"`
+	} `json:"payee,omitempty"`
+	Payer struct {
+		AccountRef *string `json:"accountRef,omitempty"`
+		Address    *struct {
+			City       string  `json:"city"`
+			Country    string  `json:"country"`
+			Line1      string  `json:"line1"`
+			Line2      *string `json:"line2,omitempty"`
+			PostalCode string  `json:"postalCode"`
+			Region     *string `json:"region,omitempty"`
+		} `json:"address,omitempty"`
+		Country   *string `json:"country,omitempty"`
+		Email     *string `json:"email,omitempty"`
+		Name      *string `json:"name,omitempty"`
+		OrgNumber *string `json:"orgNumber,omitempty"`
+		VatNumber *string `json:"vatNumber,omitempty"`
+	} `json:"payer"`
+	Reference struct {
+		Scheme *UpsertInvoiceDtoReferenceScheme `json:"scheme,omitempty"`
+		Value  *string                          `json:"value,omitempty"`
+	} `json:"reference"`
+	Tax *[]struct {
+		Amount        int     `json:"amount"`
+		Rate          float32 `json:"rate"`
+		TaxableAmount int     `json:"taxableAmount"`
+	} `json:"tax,omitempty"`
+	Terms *int `json:"terms,omitempty"`
+}
+
+// UpsertInvoiceDtoOrigin defines model for UpsertInvoiceDto.Origin.
+type UpsertInvoiceDtoOrigin string
+
+// UpsertInvoiceDtoPayeeAccountsScheme defines model for UpsertInvoiceDto.Payee.Accounts.Scheme.
+type UpsertInvoiceDtoPayeeAccountsScheme string
+
+// UpsertInvoiceDtoReferenceScheme defines model for UpsertInvoiceDto.Reference.Scheme.
+type UpsertInvoiceDtoReferenceScheme string
 
 // UsageRecordResponse defines model for UsageRecordResponse.
 type UsageRecordResponse struct {
@@ -6284,6 +7141,11 @@ type WebhookEventDto struct {
 	// Example: true
 	Livemode bool `json:"livemode"`
 
+	// Merchant Set only on events delivered to a manager: the merchant you manage that the event happened to (`prov_…`). The merchant's own endpoints receive the same event, with the same `id`, without it.
+	//
+	// Example: prov_A1B2C3D4
+	Merchant *string `json:"merchant,omitempty"`
+
 	// Request Context about the triggering API request.
 	Request WebhookEventRequestDto `json:"request"`
 
@@ -6335,6 +7197,78 @@ type CustomerSdkControllerGetCustomerByQueryParams struct {
 type CustomerSdkControllerGrantCreditsParams struct {
 	// IdempotencyKey Provider-scoped idempotency key for safe grant retries
 	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
+}
+
+// ListInvoicesParams defines parameters for ListInvoices.
+type ListInvoicesParams struct {
+	ExternalRef *string                   `form:"externalRef,omitempty" json:"externalRef,omitempty"`
+	Status      *ListInvoicesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit       *int                      `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset      *int                      `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+}
+
+// ListInvoicesParamsStatus defines parameters for ListInvoices.
+type ListInvoicesParamsStatus string
+
+// CreateInvoiceParams defines parameters for CreateInvoice.
+type CreateInvoiceParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+
+	// IdempotencyKey Required when `externalRef` is absent: a retry with the same key returns the same invoice
+	IdempotencyKey *string `json:"idempotency-key,omitempty"`
+}
+
+// GetInvoiceParams defines parameters for GetInvoice.
+type GetInvoiceParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+}
+
+// CancelInvoiceParams defines parameters for CancelInvoice.
+type CancelInvoiceParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+}
+
+// MarkInvoiceIssuedParams defines parameters for MarkInvoiceIssued.
+type MarkInvoiceIssuedParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+}
+
+// RecordInvoicePaymentParams defines parameters for RecordInvoicePayment.
+type RecordInvoicePaymentParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+}
+
+// MarkInvoiceViewedParams defines parameters for MarkInvoiceViewed.
+type MarkInvoiceViewedParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+}
+
+// GetMerchantParams defines parameters for GetMerchant.
+type GetMerchantParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+}
+
+// SetMerchantPayeeParams defines parameters for SetMerchantPayee.
+type SetMerchantPayeeParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant string `json:"X-SolvaPay-Merchant"`
+}
+
+// ListManagedMerchantsParams defines parameters for ListManagedMerchants.
+type ListManagedMerchantsParams struct {
+	ExternalRef *string `form:"externalRef,omitempty" json:"externalRef,omitempty"`
+	Limit       *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset      *int    `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // PaymentIntentSdkControllerGetPaymentIntentsParams defines parameters for PaymentIntentSdkControllerGetPaymentIntents.
@@ -6449,8 +7383,23 @@ type CustomerSdkControllerUpdateCustomerJSONRequestBody = UpdateCustomerRequest
 // CustomerSdkControllerGrantCreditsJSONRequestBody defines body for CustomerSdkControllerGrantCredits for application/json ContentType.
 type CustomerSdkControllerGrantCreditsJSONRequestBody = GrantCustomerCreditsRequest
 
+// CreateInvoiceJSONRequestBody defines body for CreateInvoice for application/json ContentType.
+type CreateInvoiceJSONRequestBody = UpsertInvoiceDto
+
+// MarkInvoiceIssuedJSONRequestBody defines body for MarkInvoiceIssued for application/json ContentType.
+type MarkInvoiceIssuedJSONRequestBody = IssueInvoiceDto
+
+// RecordInvoicePaymentJSONRequestBody defines body for RecordInvoicePayment for application/json ContentType.
+type RecordInvoicePaymentJSONRequestBody = RecordInvoicePaymentDto
+
 // LimitsSdkControllerCheckLimitsJSONRequestBody defines body for LimitsSdkControllerCheckLimits for application/json ContentType.
 type LimitsSdkControllerCheckLimitsJSONRequestBody = CheckLimitRequest
+
+// SetMerchantPayeeJSONRequestBody defines body for SetMerchantPayee for application/json ContentType.
+type SetMerchantPayeeJSONRequestBody = SetMerchantPayeeDto
+
+// CreateManagedMerchantJSONRequestBody defines body for CreateManagedMerchant for application/json ContentType.
+type CreateManagedMerchantJSONRequestBody = CreateManagedMerchantDto
 
 // MeterEventsSdkControllerRecordEventJSONRequestBody defines body for MeterEventsSdkControllerRecordEvent for application/json ContentType.
 type MeterEventsSdkControllerRecordEventJSONRequestBody = RecordMeterEventZodDto
@@ -8263,6 +9212,68 @@ func (t ProcessPaymentIntentResponse) MarshalJSON() ([]byte, error) {
 }
 
 func (t *ProcessPaymentIntentResponse) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsRecordInvoicePaymentDtoPaidAt0 returns the union data inside the RecordInvoicePaymentDto_PaidAt as a RecordInvoicePaymentDtoPaidAt0
+func (t RecordInvoicePaymentDto_PaidAt) AsRecordInvoicePaymentDtoPaidAt0() (RecordInvoicePaymentDtoPaidAt0, error) {
+	var body RecordInvoicePaymentDtoPaidAt0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRecordInvoicePaymentDtoPaidAt0 overwrites any union data inside the RecordInvoicePaymentDto_PaidAt as the provided RecordInvoicePaymentDtoPaidAt0
+func (t *RecordInvoicePaymentDto_PaidAt) FromRecordInvoicePaymentDtoPaidAt0(v RecordInvoicePaymentDtoPaidAt0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRecordInvoicePaymentDtoPaidAt0 performs a merge with any union data inside the RecordInvoicePaymentDto_PaidAt, using the provided RecordInvoicePaymentDtoPaidAt0
+func (t *RecordInvoicePaymentDto_PaidAt) MergeRecordInvoicePaymentDtoPaidAt0(v RecordInvoicePaymentDtoPaidAt0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsRecordInvoicePaymentDtoPaidAt1 returns the union data inside the RecordInvoicePaymentDto_PaidAt as a RecordInvoicePaymentDtoPaidAt1
+func (t RecordInvoicePaymentDto_PaidAt) AsRecordInvoicePaymentDtoPaidAt1() (RecordInvoicePaymentDtoPaidAt1, error) {
+	var body RecordInvoicePaymentDtoPaidAt1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRecordInvoicePaymentDtoPaidAt1 overwrites any union data inside the RecordInvoicePaymentDto_PaidAt as the provided RecordInvoicePaymentDtoPaidAt1
+func (t *RecordInvoicePaymentDto_PaidAt) FromRecordInvoicePaymentDtoPaidAt1(v RecordInvoicePaymentDtoPaidAt1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRecordInvoicePaymentDtoPaidAt1 performs a merge with any union data inside the RecordInvoicePaymentDto_PaidAt, using the provided RecordInvoicePaymentDtoPaidAt1
+func (t *RecordInvoicePaymentDto_PaidAt) MergeRecordInvoicePaymentDtoPaidAt1(v RecordInvoicePaymentDtoPaidAt1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t RecordInvoicePaymentDto_PaidAt) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *RecordInvoicePaymentDto_PaidAt) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
