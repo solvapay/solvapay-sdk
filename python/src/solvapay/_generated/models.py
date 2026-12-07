@@ -138,17 +138,14 @@ class AuthorizeCallResponseDto2(BaseModel):
     )
     call_ref: Annotated[str, Field(alias="callRef")]
     message: str
-    reason: (
-        Literal[
-            "customer_not_linked",
-            "ask",
-            "deny",
-            "topup_required",
-            "approval_declined",
-            "approval_expired",
-        ]
-        | str
-    )
+    reason: Literal[
+        "customer_not_linked",
+        "ask",
+        "deny",
+        "topup_required",
+        "approval_declined",
+        "approval_expired",
+    ]
     status: Literal["refused"]
 
 
@@ -536,7 +533,7 @@ class CompleteCallResponseDto(BaseModel):
     call_ref: Annotated[str, Field(alias="callRef")]
     duplicate: bool
     settled: bool
-    source: Literal["reported", "provisional", "none"] | str
+    source: Literal["reported", "provisional", "none"]
 
 
 class Options(BaseModel):
@@ -550,7 +547,7 @@ class Options(BaseModel):
     label: str | None = None
     meter: Annotated[str | None, Field(min_length=1)] = None
     one_time: Annotated[bool | None, Field(alias="oneTime")] = None
-    per: Literal["unit", "seat", "flat"] | str
+    per: Literal["unit", "seat", "flat"]
 
 
 class Options1(BaseModel):
@@ -565,7 +562,7 @@ class Options1(BaseModel):
         ),
     ] = None
     count: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    interval: Literal["week", "month", "year"] | str
+    interval: Literal["week", "month", "year"]
     kind: Literal["billingCycle"]
 
 
@@ -590,7 +587,7 @@ class Options2(BaseModel):
     from_: Annotated[int, Field(alias="from", ge=0, le=9007199254740991)]
     kind: Literal["tier"]
     label: str | None = None
-    mode: Literal["graduated", "volume"] | str
+    mode: Literal["graduated", "volume"]
     to: Annotated[int | None, Field(ge=0, le=9007199254740991)]
 
 
@@ -603,8 +600,8 @@ class Options3(BaseModel):
     kind: Literal["limit"]
     label: str | None = None
     meter: Annotated[str, Field(min_length=1)]
-    on_exceed: Annotated[Literal["block", "draw_credits"] | str, Field(alias="onExceed")]
-    scope: Literal["billing_period", "lifetime", "rolling_window"] | str
+    on_exceed: Annotated[Literal["block", "draw_credits"], Field(alias="onExceed")]
+    scope: Literal["billing_period", "lifetime", "rolling_window"]
     window_days: Annotated[int | None, Field(alias="windowDays", ge=1, le=9007199254740991)] = None
 
 
@@ -628,7 +625,7 @@ class Options5(BaseModel):
     days: Annotated[int, Field(ge=1, le=9007199254740991)]
     kind: Literal["trial"]
     label: str | None = None
-    on_end: Annotated[Literal["convert", "cancel"] | str, Field(alias="onEnd")]
+    on_end: Annotated[Literal["convert", "cancel"], Field(alias="onEnd")]
 
 
 class Options6(BaseModel):
@@ -637,14 +634,14 @@ class Options6(BaseModel):
         populate_by_name=True,
     )
     applies_to: Annotated[
-        Literal["recurring", "setup", "usage", "all"] | str | None, Field(alias="appliesTo")
+        Literal["recurring", "setup", "usage", "all"] | None, Field(alias="appliesTo")
     ] = None
     currency: Annotated[str | None, Field(max_length=3, min_length=3)] = None
     cycles: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    duration: Literal["once", "repeating", "forever"] | str
+    duration: Literal["once", "repeating", "forever"]
     kind: Literal["discount"]
     label: str | None = None
-    mode: Literal["percentage", "fixed"] | str
+    mode: Literal["percentage", "fixed"]
     value: Annotated[int, Field(gt=0, le=9007199254740991)]
 
 
@@ -717,8 +714,7 @@ class CostDebitSkippedResponse(BaseModel):
     )
     debited: Debited
     reason: Annotated[
-        Literal["duplicate", "customer_not_found", "record_failed"] | str,
-        Field(examples=["duplicate"]),
+        Literal["duplicate", "customer_not_found", "record_failed"], Field(examples=["duplicate"])
     ]
 
 
@@ -750,7 +746,7 @@ class CostDebitSuccessResponse(BaseModel):
     """
     Exact balance after the debit, USD decimal string
     """
-    cost_source: Annotated[Literal["reported", "provisional"] | str, Field(alias="costSource")]
+    cost_source: Annotated[Literal["reported", "provisional"], Field(alias="costSource")]
     """
     Set on a debit by reported cost: whether the cost was reported or an estimate
     """
@@ -815,7 +811,7 @@ class CreateCustomerRequest(BaseModel):
     name: Annotated[
         str | None, Field(max_length=100, pattern="^[\\p{L}\\p{N} .,'\"&\\/()+:\\-]*$")
     ] = None
-    telephone: Telephone | Literal[""] | str | None = None
+    telephone: Telephone | Literal[""] | None = None
 
 
 class CreateCustomerSessionRequest(BaseModel):
@@ -913,7 +909,7 @@ class Options9(BaseModel):
     label: str | None = None
     meter: Annotated[str | None, Field(min_length=1)] = None
     one_time: Annotated[bool | None, Field(alias="oneTime")] = None
-    per: Literal["unit", "seat", "flat"] | str
+    per: Literal["unit", "seat", "flat"]
 
 
 class Options10(BaseModel):
@@ -928,7 +924,7 @@ class Options10(BaseModel):
         ),
     ] = None
     count: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    interval: Literal["week", "month", "year"] | str
+    interval: Literal["week", "month", "year"]
     kind: Literal["billingCycle"]
 
 
@@ -941,7 +937,7 @@ class Options11(BaseModel):
     from_: Annotated[int, Field(alias="from", ge=0, le=9007199254740991)]
     kind: Literal["tier"]
     label: str | None = None
-    mode: Literal["graduated", "volume"] | str
+    mode: Literal["graduated", "volume"]
     to: Annotated[int | None, Field(ge=0, le=9007199254740991)]
 
 
@@ -954,8 +950,8 @@ class Options12(BaseModel):
     kind: Literal["limit"]
     label: str | None = None
     meter: Annotated[str, Field(min_length=1)]
-    on_exceed: Annotated[Literal["block", "draw_credits"] | str, Field(alias="onExceed")]
-    scope: Literal["billing_period", "lifetime", "rolling_window"] | str
+    on_exceed: Annotated[Literal["block", "draw_credits"], Field(alias="onExceed")]
+    scope: Literal["billing_period", "lifetime", "rolling_window"]
     window_days: Annotated[int | None, Field(alias="windowDays", ge=1, le=9007199254740991)] = None
 
 
@@ -979,7 +975,7 @@ class Options14(BaseModel):
     days: Annotated[int, Field(ge=1, le=9007199254740991)]
     kind: Literal["trial"]
     label: str | None = None
-    on_end: Annotated[Literal["convert", "cancel"] | str, Field(alias="onEnd")]
+    on_end: Annotated[Literal["convert", "cancel"], Field(alias="onEnd")]
 
 
 class Options15(BaseModel):
@@ -988,14 +984,14 @@ class Options15(BaseModel):
         populate_by_name=True,
     )
     applies_to: Annotated[
-        Literal["recurring", "setup", "usage", "all"] | str | None, Field(alias="appliesTo")
+        Literal["recurring", "setup", "usage", "all"] | None, Field(alias="appliesTo")
     ] = None
     currency: Annotated[str | None, Field(max_length=3, min_length=3)] = None
     cycles: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    duration: Literal["once", "repeating", "forever"] | str
+    duration: Literal["once", "repeating", "forever"]
     kind: Literal["discount"]
     label: str | None = None
-    mode: Literal["percentage", "fixed"] | str
+    mode: Literal["percentage", "fixed"]
     value: Annotated[int, Field(gt=0, le=9007199254740991)]
 
 
@@ -1189,8 +1185,7 @@ class CreditDebitSkippedResponse(BaseModel):
             "not_credit_drawn",
             "within_included",
             "free_meter",
-        ]
-        | str,
+        ],
         Field(examples=["duplicate"]),
     ]
     """
@@ -1556,7 +1551,7 @@ class Options18(BaseModel):
     label: str | None = None
     meter: Annotated[str | None, Field(min_length=1)] = None
     one_time: Annotated[bool | None, Field(alias="oneTime")] = None
-    per: Literal["unit", "seat", "flat"] | str
+    per: Literal["unit", "seat", "flat"]
 
 
 class Options19(BaseModel):
@@ -1571,7 +1566,7 @@ class Options19(BaseModel):
         ),
     ] = None
     count: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    interval: Literal["week", "month", "year"] | str
+    interval: Literal["week", "month", "year"]
     kind: Literal["billingCycle"]
 
 
@@ -1584,7 +1579,7 @@ class Options20(BaseModel):
     from_: Annotated[int, Field(alias="from", ge=0, le=9007199254740991)]
     kind: Literal["tier"]
     label: str | None = None
-    mode: Literal["graduated", "volume"] | str
+    mode: Literal["graduated", "volume"]
     to: Annotated[int | None, Field(ge=0, le=9007199254740991)]
 
 
@@ -1597,8 +1592,8 @@ class Options21(BaseModel):
     kind: Literal["limit"]
     label: str | None = None
     meter: Annotated[str, Field(min_length=1)]
-    on_exceed: Annotated[Literal["block", "draw_credits"] | str, Field(alias="onExceed")]
-    scope: Literal["billing_period", "lifetime", "rolling_window"] | str
+    on_exceed: Annotated[Literal["block", "draw_credits"], Field(alias="onExceed")]
+    scope: Literal["billing_period", "lifetime", "rolling_window"]
     window_days: Annotated[int | None, Field(alias="windowDays", ge=1, le=9007199254740991)] = None
 
 
@@ -1622,7 +1617,7 @@ class Options23(BaseModel):
     days: Annotated[int, Field(ge=1, le=9007199254740991)]
     kind: Literal["trial"]
     label: str | None = None
-    on_end: Annotated[Literal["convert", "cancel"] | str, Field(alias="onEnd")]
+    on_end: Annotated[Literal["convert", "cancel"], Field(alias="onEnd")]
 
 
 class Options24(BaseModel):
@@ -1631,14 +1626,14 @@ class Options24(BaseModel):
         populate_by_name=True,
     )
     applies_to: Annotated[
-        Literal["recurring", "setup", "usage", "all"] | str | None, Field(alias="appliesTo")
+        Literal["recurring", "setup", "usage", "all"] | None, Field(alias="appliesTo")
     ] = None
     currency: Annotated[str | None, Field(max_length=3, min_length=3)] = None
     cycles: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    duration: Literal["once", "repeating", "forever"] | str
+    duration: Literal["once", "repeating", "forever"]
     kind: Literal["discount"]
     label: str | None = None
-    mode: Literal["percentage", "fixed"] | str
+    mode: Literal["percentage", "fixed"]
     value: Annotated[int, Field(gt=0, le=9007199254740991)]
 
 
@@ -2701,7 +2696,7 @@ class UpdateCustomerRequest(BaseModel):
     name: Annotated[
         str | None, Field(max_length=100, pattern="^[\\p{L}\\p{N} .,'\"&\\/()+:\\-]*$")
     ] = None
-    telephone: Telephone | Literal[""] | str | None = None
+    telephone: Telephone | Literal[""] | None = None
 
 
 class Options27(BaseModel):
@@ -2715,7 +2710,7 @@ class Options27(BaseModel):
     label: str | None = None
     meter: Annotated[str | None, Field(min_length=1)] = None
     one_time: Annotated[bool | None, Field(alias="oneTime")] = None
-    per: Literal["unit", "seat", "flat"] | str
+    per: Literal["unit", "seat", "flat"]
 
 
 class Options28(BaseModel):
@@ -2730,7 +2725,7 @@ class Options28(BaseModel):
         ),
     ] = None
     count: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    interval: Literal["week", "month", "year"] | str
+    interval: Literal["week", "month", "year"]
     kind: Literal["billingCycle"]
 
 
@@ -2743,7 +2738,7 @@ class Options29(BaseModel):
     from_: Annotated[int, Field(alias="from", ge=0, le=9007199254740991)]
     kind: Literal["tier"]
     label: str | None = None
-    mode: Literal["graduated", "volume"] | str
+    mode: Literal["graduated", "volume"]
     to: Annotated[int | None, Field(ge=0, le=9007199254740991)]
 
 
@@ -2756,8 +2751,8 @@ class Options30(BaseModel):
     kind: Literal["limit"]
     label: str | None = None
     meter: Annotated[str, Field(min_length=1)]
-    on_exceed: Annotated[Literal["block", "draw_credits"] | str, Field(alias="onExceed")]
-    scope: Literal["billing_period", "lifetime", "rolling_window"] | str
+    on_exceed: Annotated[Literal["block", "draw_credits"], Field(alias="onExceed")]
+    scope: Literal["billing_period", "lifetime", "rolling_window"]
     window_days: Annotated[int | None, Field(alias="windowDays", ge=1, le=9007199254740991)] = None
 
 
@@ -2781,7 +2776,7 @@ class Options32(BaseModel):
     days: Annotated[int, Field(ge=1, le=9007199254740991)]
     kind: Literal["trial"]
     label: str | None = None
-    on_end: Annotated[Literal["convert", "cancel"] | str, Field(alias="onEnd")]
+    on_end: Annotated[Literal["convert", "cancel"], Field(alias="onEnd")]
 
 
 class Options33(BaseModel):
@@ -2790,14 +2785,14 @@ class Options33(BaseModel):
         populate_by_name=True,
     )
     applies_to: Annotated[
-        Literal["recurring", "setup", "usage", "all"] | str | None, Field(alias="appliesTo")
+        Literal["recurring", "setup", "usage", "all"] | None, Field(alias="appliesTo")
     ] = None
     currency: Annotated[str | None, Field(max_length=3, min_length=3)] = None
     cycles: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-    duration: Literal["once", "repeating", "forever"] | str
+    duration: Literal["once", "repeating", "forever"]
     kind: Literal["discount"]
     label: str | None = None
-    mode: Literal["percentage", "fixed"] | str
+    mode: Literal["percentage", "fixed"]
     value: Annotated[int, Field(gt=0, le=9007199254740991)]
 
 
@@ -3061,9 +3056,9 @@ class Result(BaseModel):
     call_ref: Annotated[str, Field(alias="callRef")]
     credit_delta: Annotated[str | None, Field(alias="creditDelta")] = None
     policy_delta: Annotated[str | None, Field(alias="policyDelta")] = None
-    reason: Literal["provisional", "expired", "no_debit", "cost_differs"] | str | None = None
+    reason: Literal["provisional", "expired", "no_debit", "cost_differs"] | None = None
     reported: str | None = None
-    result: Literal["matched", "adjusted", "pending", "already_reconciled", "ignored"] | str
+    result: Literal["matched", "adjusted", "pending", "already_reconciled", "ignored"]
 
 
 class Untagged(BaseModel):
@@ -3081,7 +3076,7 @@ class UsageReportResponseDto(BaseModel):
         extra="allow",
         populate_by_name=True,
     )
-    currency: Literal["USD"] | str
+    currency: Literal["USD"]
     duplicate: bool
     reference: str
     results: list[Result]
@@ -3154,7 +3149,7 @@ class VerifiedAgentKeyResponseDto(BaseModel):
         populate_by_name=True,
     )
     agent_ref: Annotated[str, Field(alias="agentRef")]
-    environment: Literal["sandbox", "live"] | str
+    environment: Literal["sandbox", "live"]
     principal_ref: Annotated[str, Field(alias="principalRef")]
     prompt_excerpt: Annotated[bool, Field(alias="promptExcerpt")]
 
@@ -3772,8 +3767,7 @@ class SdkPurchaseResponse(BaseModel):
     Auto-renew enabled
     """
     billing_cycle: Annotated[
-        Literal["weekly", "monthly", "quarterly", "yearly"] | str | None,
-        Field(alias="billingCycle"),
+        Literal["weekly", "monthly", "quarterly", "yearly"] | None, Field(alias="billingCycle")
     ] = None
     """
     Billing cycle
@@ -3832,7 +3826,6 @@ class SdkPurchaseResponse(BaseModel):
     """
     origin: Annotated[
         Literal["paid", "free_default", "manual", "one_time", "credit_topup", "admin_assignment"]
-        | str
         | None,
         Field(examples=["paid"]),
     ] = None

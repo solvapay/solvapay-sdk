@@ -214,13 +214,6 @@ class AgentKeyVerifier:
             return cached[1]
         try:
             verified = await self.api.verify_agent_key(body={"agentKey": agent_key})
-            if verified.environment not in AGENT_ENVIRONMENTS:
-                # The generated model takes any string; an agent in an environment this
-                # SDK does not know is not an answer it can act on.
-                raise SolvaPayError(
-                    f"environment must be sandbox or live, not {verified.environment!r}",
-                    code="invalid_response",
-                )
             result: AgentResult = _check_environment(
                 VerifiedAgent(
                     agent_ref=verified.agent_ref,

@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, localcontext
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from ..client import AsyncApiClient
 from ..errors import SolvaPayError
@@ -40,17 +40,6 @@ RefusalReason = Literal[
     "approval_client_closed",
     "unavailable",
 ]
-
-# The reasons SolvaPay refuses a call with. The generated model takes any string; an
-# unknown one is unreadable here, as in TypeScript: a paid call never goes ahead on it.
-API_REFUSAL_REASONS: tuple[RefusalReason, ...] = (
-    "customer_not_linked",
-    "ask",
-    "deny",
-    "topup_required",
-    "approval_declined",
-    "approval_expired",
-)
 
 # Refusals money or the owner can settle: HTTP 402.
 _OWNER_OR_MONEY_REASONS = frozenset(
@@ -193,7 +182,6 @@ class Allowed:
             _require_text(answer.call_ref, "callRef")
             _require_text(answer.amount.amount, "amount.amount")
             _require_text(answer.amount.currency, "amount.currency")
-            _require_one_of(answer.source, COMPLETION_SOURCES, "source")
             return answer
         except SolvaPayError as error:
             logger.error(
@@ -202,19 +190,6 @@ class Allowed:
                  "error": error.message},
             )  # fmt: skip
             return None
-
-
-# How a completion's amount was settled. The generated model takes any string, so a
-# new value does not break other answers; here an unknown one is unreadable, as in
-# TypeScript, because the call's books depend on it.
-COMPLETION_SOURCES = ("reported", "provisional", "none")
-
-
-def _require_one_of(value: str, allowed: tuple[str, ...], label: str) -> None:
-    if value not in allowed:
-        raise SolvaPayError(
-            f"{label} must be one of {', '.join(allowed)}, not {value!r}", code="invalid_response"
-        )
 
 
 def _require_text(value: str | None, label: str) -> None:
@@ -230,8 +205,6 @@ def _check_authorize(answer: Any) -> None:
         _require_text(answer.reservation.expires_at, "reservation.expiresAt")
         return
     _require_text(answer.message, "message")
-    if answer.status == "refused":
-        _require_one_of(answer.reason, API_REFUSAL_REASONS, "reason")
     if answer.status == "waiting":
         _require_text(answer.approval.reference, "approval.reference")
         _require_text(answer.approval.expires_at, "approval.expiresAt")
@@ -303,8 +276,7 @@ class AgentCalls:
                 logger.info("call.allowed %s", {**_fields(call), "callRef": answer.call_ref})
                 return Allowed(self.api, call, answer)
             if answer.status == "refused":
-                reason = cast(RefusalReason, answer.reason)  # checked in _check_authorize
-                return self._refuse(call, reason, answer.message, callRef=answer.call_ref)
+                return self._refuse(call, answer.reason, answer.message, callRef=answer.call_ref)
             held = {"callRef": answer.call_ref, "approvalRef": answer.approval.reference}
             if self.max_wait_seconds == 0:
                 return self._refuse(call, "ask", answer.message, **held)
