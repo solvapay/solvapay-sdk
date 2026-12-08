@@ -98,12 +98,37 @@ func NewClient(config Config) (*Client, error) {
 }
 
 // PathSegment is a path parameter, percent-encoded so a reference can never
-// change the path. An empty value is an error.
+// change the path. An empty value is an error, and so are "." and "..":
+// PathEscape leaves dots alone, and a server or proxy that resolves dot
+// segments would read them as "this level" and "one level up".
 func PathSegment(value string) (string, error) {
 	if value == "" {
 		return "", newError("invalid_argument", "A path parameter is empty")
 	}
-	return url.PathEscape(value), nil
+	if value == "." || value == ".." {
+		return "", newError("invalid_argument", `A path parameter cannot be "`+value+`"`)
+	}
+	return encodeURIComponent(value), nil
+}
+
+// encodeURIComponent percent-encodes every byte except A-Z a-z 0-9 and
+// -_.!~*'(), as JavaScript's encodeURIComponent does, so the path bytes match
+// the TypeScript SDK's. url.PathEscape leaves $&+,:;=@ as they are.
+func encodeURIComponent(value string) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' ||
+			strings.IndexByte("-_.!~*'()", c) >= 0 {
+			b.WriteByte(c)
+			continue
+		}
+		b.WriteByte('%')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&15])
+	}
+	return b.String()
 }
 
 // Request sends one API request and returns its JSON body (nil for an empty
