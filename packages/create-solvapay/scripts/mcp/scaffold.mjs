@@ -730,28 +730,47 @@ function zodForParam(param) {
 // with JSON Schema's meaning:
 //   - Patterns compile with the `u` flag. Without it `\p{L}` is a literal
 //     `p{L}`, so a valid value such as "Zürich" would be refused. A pattern
-//     that doesn't compile with `u` is left out: emitting it without the flag
-//     would change its meaning, and a bad pattern would throw when the
-//     generated module loads and take every tool down with it.
-//   - Lengths count characters (code points). Zod's `.min()` and `.max()`
-//     count UTF-16 code units, so an emoji would count twice.
+//     that only compiles without `u` (an escaped `-` outside a class, say)
+//     keeps its meaning without the flag, as long as it uses nothing `u`
+//     changes (`\p{`, `\P{`, `\u{`). Any other pattern is left out: a bad
+//     one would throw when the generated module loads and take every tool
+//     down with it.
+//   - Lengths count characters (code points) through `refine`, since Zod's
+//     `.min()` and `.max()` count UTF-16 code units and an emoji would count
+//     twice. `.meta()` keeps `minLength` and `maxLength` in the JSON Schema
+//     that `tools/list` shows, which `refine` alone would drop.
 function stringConstraints(param) {
   let out = ''
-  if (typeof param.pattern === 'string' && isValidPattern(param.pattern)) {
-    out += `.regex(new RegExp(${JSON.stringify(param.pattern)}, "u"))`
+  const flags = typeof param.pattern === 'string' ? patternFlags(param.pattern) : null
+  if (flags !== null) {
+    const args = [JSON.stringify(param.pattern), ...(flags ? [JSON.stringify(flags)] : [])]
+    out += `.regex(new RegExp(${args.join(', ')}))`
   }
+  const meta = []
   if (Number.isInteger(param.minLength)) {
     out += `.refine(s => [...s].length >= ${param.minLength}, "Must be at least ${param.minLength} characters")`
+    meta.push(`minLength: ${param.minLength}`)
   }
   if (Number.isInteger(param.maxLength)) {
     out += `.refine(s => [...s].length <= ${param.maxLength}, "Must be at most ${param.maxLength} characters")`
+    meta.push(`maxLength: ${param.maxLength}`)
   }
+  if (meta.length > 0) out += `.meta({ ${meta.join(', ')} })`
   return out
 }
 
-function isValidPattern(pattern) {
+// 'u' when the pattern compiles with Unicode semantics, '' when it only
+// compiles without them and uses nothing they change, null when it can't be
+// used.
+function patternFlags(pattern) {
+  if (compiles(pattern, 'u')) return 'u'
+  if (!/\\[pPu]\{/.test(pattern) && compiles(pattern, '')) return ''
+  return null
+}
+
+function compiles(pattern, flags) {
   try {
-    new RegExp(pattern, 'u')
+    new RegExp(pattern, flags)
     return true
   } catch {
     return false
