@@ -2,20 +2,13 @@ import http from 'node:http'
 import { createSolvaPayClient, verifyWebhook } from '@solvapay/server'
 import { config, webhookSecret } from './config'
 import { StubBooks } from './books/stub-books'
-import { StubBank } from './bank/stub-bank'
-import { ProposedBankAttempts } from './bank/proposed-attempt'
 import { MerchantApp } from './merchant/app'
-import { accountPage, bankPage } from './merchant/pages'
+import { accountPage } from './merchant/pages'
 
 const secret = webhookSecret()
 const solvapay = createSolvaPayClient({ apiKey: config.secretKey, apiBaseUrl: config.apiBaseUrl })
 const books = new StubBooks()
-const bank = new StubBank(config.publicUrl)
-// The stand-in for SolvaPay's part writes to the same log as the app.
-const attempts = new ProposedBankAttempts(solvapay, bank, line =>
-  app.note('SolvaPay', line.replace(/^SolvaPay \(proposed\): /, '(proposed) ')),
-)
-const app = new MerchantApp(solvapay, books, bank, attempts)
+const app = new MerchantApp(solvapay, books)
 
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -89,7 +82,8 @@ const server = http.createServer(async (req, res) => {
       const [, ref, action] = invoiceAction
       const input = form(await readBody(req), req.headers['content-type'])
       if (action === 'pay-by-bank') {
-        const redirectUrl = await app.payByBank(ref, `${config.publicUrl}/`)
+        const returnUrl = `${config.publicUrl}/invoices/${encodeURIComponent(ref)}/bank-return`
+        const redirectUrl = await app.payByBank(ref, returnUrl)
         return wantsJson(req)
           ? done(req, res, { redirectUrl })
           : res.writeHead(303, { Location: redirectUrl }).end()
@@ -100,20 +94,11 @@ const server = http.createServer(async (req, res) => {
       return done(req, res, { ok: true })
     }
 
-    const bankPath = path.match(/^\/stub-bank\/authorize\/([^/]+)$/)
-    if (bankPath) {
-      const payment = bank.get(bankPath[1])
-      if (!payment) return send(res, 404, 'No such bank payment', 'text/plain')
-      if (req.method === 'GET') return send(res, 200, bankPage(payment))
-      const { decision } = form(await readBody(req), req.headers['content-type'])
-      const decided = bank.decide(payment.id, decision === 'approve')
-      app.note(
-        'Bank',
-        decided.status === 'cancelled'
-          ? `${decided.id} was withdrawn before the payer decided; nothing was paid`
-          : `The payer ${decided.status === 'settled' ? 'approved' : 'rejected'} ${decided.id}`,
-      )
-      return done(req, res, { status: decided.status }, decided.returnUrl)
+    // Where the bank sends the customer back once they have decided.
+    const bankReturn = path.match(/^\/invoices\/([^/]+)\/bank-return$/)
+    if (req.method === 'GET' && bankReturn) {
+      const attempt = await app.bankReturn(decodeURIComponent(bankReturn[1]))
+      return done(req, res, { attempt })
     }
 
     send(res, 404, 'Not found', 'text/plain')

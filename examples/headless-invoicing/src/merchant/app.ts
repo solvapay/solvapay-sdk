@@ -5,17 +5,17 @@
  * 1. creates the invoice through SolvaPay's API (`origin: 'api'`);
  * 2. on `invoice.created`, creates it in its books and reports the number
  *    and id back (`markInvoiceIssued`), which sends `invoice.issued`;
- * 3. reports payments its books' bank matching sees (`recordInvoicePayment`),
+ * 3. lets the customer pay by bank through SolvaPay (`createInvoiceAttempt`),
+ *    and reads the attempt when they come back (`getInvoiceAttempt`);
+ * 4. reports payments its books' bank matching sees (`recordInvoicePayment`),
  *    and books the payments SolvaPay saw;
- * 4. on `invoice.paid`, gives the customer the credits they bought.
+ * 5. on `invoice.paid`, gives the customer the credits they bought.
  *
- * Every SolvaPay call here is a real call to the API. The books and the bank
- * are stand-ins (../books, ../bank).
+ * Every SolvaPay call here is a real call to the API. In sandbox the payer's
+ * bank is SolvaPay's sandbox bank; the books are a stand-in (../books).
  */
 import type { SolvaPayClient, WebhookEvent } from '@solvapay/server'
 import type { StubBooks } from '../books/stub-books'
-import type { StubBank } from '../bank/stub-bank'
-import type { ProposedBankAttempts } from '../bank/proposed-attempt'
 
 /** Platform credits per minor unit of currency. */
 const CREDITS_PER_MINOR_UNIT = 100
@@ -73,13 +73,13 @@ export class MerchantApp {
    * it starts from the clock.
    */
   private nextOrder = Number(String(Date.now()).slice(-9, -1))
+  /** The bank payment last started on each invoice, to read when the payer comes back. */
+  private readonly bankAttempts = new Map<string, string>()
   customerRef = ''
 
   constructor(
     private readonly solvapay: SolvaPayClient,
     readonly books: StubBooks,
-    readonly bank: StubBank,
-    readonly attempts: ProposedBankAttempts,
   ) {}
 
   note(who: LogLine['who'], text: string): void {
@@ -231,11 +231,48 @@ export class MerchantApp {
     this.note('Merchant app', `Gave ${order.credits.toLocaleString('en')} credits for ${order.id}`)
   }
 
-  /** The customer pays by bank through SolvaPay (proposed). Returns where to send them. */
+  /**
+   * The customer pays by bank through SolvaPay. Returns where to send them.
+   * Asking again while they haven't decided returns the same attempt, so a
+   * second click can't start a second payment.
+   */
   async payByBank(invoiceRef: string, returnUrl: string): Promise<string> {
-    const { redirectUrl } = await this.attempts.startBankPayment(invoiceRef, returnUrl)
-    this.note('Merchant app', `Sent the customer to their bank to pay ${invoiceRef}`)
-    return redirectUrl
+    const attempt = await this.solvapay.createInvoiceAttempt!({
+      ref: invoiceRef,
+      method: 'bank_payment',
+      returnUrl,
+    })
+    if (!attempt.redirectUrl) throw new Error(`Attempt ${attempt.ref} is ${attempt.status}`)
+    this.bankAttempts.set(invoiceRef, attempt.ref)
+    this.note(
+      'Merchant app',
+      `Started bank payment ${attempt.ref} for ${format(attempt.amount)} on ${invoiceRef}; sent the customer to their bank`,
+    )
+    return attempt.redirectUrl
+  }
+
+  /**
+   * The customer is back from their bank. The return itself proves nothing,
+   * so the app reads the attempt. Credits still wait for `invoice.paid`.
+   */
+  async bankReturn(invoiceRef: string): Promise<InvoiceAttempt | null> {
+    const attemptRef = this.bankAttempts.get(invoiceRef)
+    if (!attemptRef) return null
+    const attempt = await this.solvapay.getInvoiceAttempt!({ ref: invoiceRef, attemptRef })
+    const outcome: Partial<Record<InvoiceAttempt['status'], string>> = {
+      succeeded: `paid (payment ${attempt.paymentRef})`,
+      processing: 'approved; SolvaPay is recording the payment',
+      failed: `not paid (${attempt.failureCode}); the invoice stays open`,
+      cancelled: `withdrawn (${attempt.failureCode}); nothing was paid`,
+      expired: 'expired; nothing was paid',
+      awaiting_payer: 'not decided yet',
+      needs_review: 'paid, but SolvaPay could not put it on the invoice; it is being reviewed',
+    }
+    this.note(
+      'Merchant app',
+      `The customer is back from their bank: ${attempt.ref} is ${outcome[attempt.status] ?? attempt.status}`,
+    )
+    return attempt
   }
 
   /**
@@ -267,13 +304,9 @@ export class MerchantApp {
   }
 
   async cancel(invoiceRef: string): Promise<void> {
+    // SolvaPay refuses a bank payment the payer approves after this.
     await this.solvapay.cancelInvoice!({ ref: invoiceRef })
-    // A payer still at their bank must not be able to pay a cancelled invoice.
-    const voided = this.attempts.cancelFor(invoiceRef)
-    this.note(
-      'Merchant app',
-      `Cancelled ${invoiceRef}${voided ? `, and ${voided} bank payment(s) waiting for the payer` : ''}`,
-    )
+    this.note('Merchant app', `Cancelled ${invoiceRef}`)
   }
 
   /**
@@ -332,6 +365,7 @@ export class MerchantApp {
 
 type Invoice = Awaited<ReturnType<NonNullable<SolvaPayClient['getInvoice']>>>
 type Payment = Invoice['payments'][number]
+type InvoiceAttempt = Awaited<ReturnType<NonNullable<SolvaPayClient['getInvoiceAttempt']>>>
 
 export function format(minor: number): string {
   return `${(minor / 100).toLocaleString('sv-SE', { minimumFractionDigits: 2 })} kr`

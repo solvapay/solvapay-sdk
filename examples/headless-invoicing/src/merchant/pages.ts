@@ -1,4 +1,3 @@
-import type { BankPayment } from '../bank/stub-bank'
 import { format, type MerchantApp } from './app'
 
 type State = Awaited<ReturnType<MerchantApp['state']>>
@@ -17,7 +16,7 @@ const STYLE = `
   section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px }
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 12px }
   .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:99px; background:#eef1f6; color:var(--muted); margin-left:6px; vertical-align:2px }
-  .stub { background:#fff4e5; color:#9a5b00 } .proposed { background:#f0ebff; color:#5b3cc4 }
+  .stub { background:#fff4e5; color:#9a5b00 }
   table { width:100%; border-collapse:collapse } th,td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top } th { font-size:12px; color:var(--muted); font-weight:500 }
   .status { font-weight:600 } .open { color:#b54708 } .paid { color:#067647 } .cancelled { color:var(--muted) } .partially_paid { color:#175cd3 }
   button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:6px; padding:4px 10px; cursor:pointer } button.primary { background:var(--accent); color:#fff; border-color:var(--accent); padding:7px 14px }
@@ -76,27 +75,11 @@ export function accountPage(state: State): string {
       <form method="post" action="/reconcile"><button>Reconcile missed webhooks</button></form></section>
     <section class="full"><h2>Invoices <span class="tag">from SolvaPay</span></h2>
       <table><tr><th>Invoice</th><th>Number in the books</th><th>Amount</th><th>Status</th><th></th></tr>${invoices || '<tr><td colspan="5" class="muted">None yet</td></tr>'}</table>
-      <p class="muted"><span class="tag proposed">proposed</span> Pay by bank goes through SolvaPay, which isn't built yet: the demo stands in for it. <span class="tag stub">stub</span> The bank and the books are stand-ins.</p></section>
+      <p class="muted">Pay by bank goes through SolvaPay. In sandbox the payer's bank is SolvaPay's sandbox bank: no real money moves. <span class="tag stub">stub</span> The books are a stand-in.</p></section>
     <section><h2>The books <span class="tag stub">stub</span></h2>
       <table><tr><th>Number</th><th>Total</th><th>Payments</th></tr>${books || '<tr><td colspan="3" class="muted">Empty</td></tr>'}</table></section>
     <section><h2>What happened</h2><ol class="log">${log}</ol></section>
   </main>
   <script>setInterval(() => { if (!document.querySelector('select:focus')) location.reload() }, 2500)</script>
   </body></html>`
-}
-
-export function bankPage(payment: BankPayment): string {
-  const waiting = payment.status === 'awaiting_payer'
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Stub Bank</title><style>${STYLE}
-    body { display:grid; place-items:center; min-height:100vh } section { width:420px }</style></head><body>
-  <section><h2>Stub Bank <span class="tag stub">stub</span></h2>
-    <p>Approve a payment of</p><div class="big">${format(payment.amount)}</div>
-    <p class="muted">To ${esc(payment.payeeAccount)}<br>Reference ${esc(payment.paymentReference)}<br>Payment ${esc(payment.id)}</p>
-    ${
-      waiting
-        ? `<form method="post" class="inline"><input type="hidden" name="decision" value="approve"><button class="primary">Approve</button></form>
-           <form method="post" class="inline"><input type="hidden" name="decision" value="reject"><button>Reject</button></form>`
-        : `<p><b>${esc(payment.status)}</b></p><p><a href="${esc(payment.returnUrl)}">Back to Example Analytics</a></p>`
-    }
-  </section></body></html>`
 }

@@ -2,11 +2,14 @@
  * Drives the running demo (`pnpm dev`) through every path and checks what
  * SolvaPay, the books and the credit balance say after each step.
  *
- *   A: pay by bank through SolvaPay (proposed), approved → paid, credits given
+ *   A: pay by bank through SolvaPay, approved at the sandbox bank → paid by
+ *      SolvaPay (source solvapay), credits given
  *   B: two bank transfers the books match → partially paid, then paid; the same
  *      transfer reported twice is recorded once, and with another amount refused
  *   C: pay by bank rejected → still open; a second Pay by bank reuses the
- *      first attempt; cancelling withdraws it → no credits
+ *      waiting attempt; after a cancel the sandbox bank refuses to pay → no credits
+ *
+ * The payer's clicks on the sandbox bank page are its API calls here.
  */
 import { createSolvaPayClient } from '@solvapay/server'
 import { config } from './config'
@@ -51,13 +54,35 @@ async function until(what: string, test: (s: State) => boolean, ms = 15_000): Pr
   }
 }
 
-async function payByBank(ref: string, approve: boolean) {
+type BankPayment = { status: string; returnUrl: string }
+type Attempt = { ref: string; status: string; paymentRef?: string; failureCode?: string }
+
+/** The payer approves or rejects on SolvaPay's sandbox bank page. */
+async function decideAtBank(redirectUrl: string, decision: 'approve' | 'reject') {
+  const id = new URL(redirectUrl).pathname.split('/').pop()!
+  const res = await fetch(`${config.apiBaseUrl}/v1/sandbox-bank/payments/${id}/decision`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ decision }),
+  })
+  if (!res.ok) throw new Error(`Sandbox bank: ${res.status} ${await res.text()}`)
+  return (await res.json()) as BankPayment
+}
+
+/** The browser follows the bank back to the merchant, which reads the attempt. */
+async function comeBack(bank: BankPayment): Promise<Attempt> {
+  const res = await fetch(bank.returnUrl, { headers: { Accept: 'application/json' } })
+  return ((await res.json()) as { attempt: Attempt }).attempt
+}
+
+async function payByBank(ref: string, decision: 'approve' | 'reject') {
   const { redirectUrl } = await post<{ redirectUrl: string }>(`/invoices/${ref}/pay-by-bank`)
   check(
-    redirectUrl.startsWith(`${base}/stub-bank/authorize/`),
-    `${ref}: the payer is sent to the bank`,
+    /\/pay\/sandbox-bank\/sbp_/.test(redirectUrl),
+    `${ref}: the payer is sent to SolvaPay's sandbox bank`,
+    redirectUrl,
   )
-  await post(new URL(redirectUrl).pathname, { decision: approve ? 'approve' : 'reject' })
+  return comeBack(await decideAtBank(redirectUrl, decision))
 }
 
 const start = await state()
@@ -82,7 +107,12 @@ check(
   `${a}: SolvaPay sent invoice.issued`,
 )
 
-await payByBank(a, true)
+const returnedA = await payByBank(a, 'approve')
+check(
+  returnedA.status === 'succeeded' && Boolean(returnedA.paymentRef),
+  `${a}: back from the bank, the attempt says paid`,
+  returnedA,
+)
 s = await until(
   `${a} is paid and its credits given`,
   s => row(s, a)?.invoice.status === 'paid' && row(s, a).order.creditsGiven,
@@ -91,6 +121,13 @@ const paidA = row(s, a).invoice.payments[0]
 check(
   paidA?.method === 'bank_payment' && paidA.amount === 125_000,
   `${a}: one bank payment for the full amount`,
+  paidA,
+)
+check(
+  paidA?.source === 'solvapay' &&
+    paidA.evidence?.ref === returnedA.ref &&
+    paidA.ref === returnedA.paymentRef,
+  `${a}: SolvaPay recorded it itself (source solvapay, the attempt as evidence)`,
   paidA,
 )
 check(
@@ -157,10 +194,13 @@ check(
 // C: a rejected bank payment, then a cancel
 const { ref: c } = await post<{ ref: string }>('/buy', { kronor: 2500 })
 await until(`${c} has its number`, s => Boolean(row(s, c)?.invoice.number))
-await payByBank(c, false)
-s = await until(`the rejection for ${c} is reported`, s =>
-  s.log.some(l => l.text.includes(`for ${c} was rejected`)),
+const rejected = await payByBank(c, 'reject')
+check(
+  rejected.status === 'failed' && rejected.failureCode === 'payer_rejected',
+  `${c}: back from the bank, the attempt says rejected`,
+  rejected,
 )
+s = await state()
 check(
   row(s, c).invoice.status === 'open' && row(s, c).invoice.payments.length === 0,
   `${c}: still open, nothing paid`,
@@ -173,11 +213,13 @@ check(
   `${c}: a second Pay by bank reuses the waiting attempt`,
 )
 await post(`/invoices/${c}/cancel`)
-// The payer approves after the cancel: the bank payment was withdrawn, so nothing moves.
-const late = await post<{ status: string }>(new URL(first.redirectUrl).pathname, {
-  decision: 'approve',
-})
-check(late.status === 'cancelled', `${c}: cancelling withdrew the waiting bank payment`, late)
+// The payer approves after the cancel: SolvaPay withdraws the attempt, so nothing moves.
+const late = await comeBack(await decideAtBank(first.redirectUrl, 'approve'))
+check(
+  late.status === 'cancelled' && late.failureCode === 'invoice_not_payable',
+  `${c}: the bank refuses to pay a cancelled invoice`,
+  late,
+)
 s = await until(
   `${c} is cancelled`,
   s =>
