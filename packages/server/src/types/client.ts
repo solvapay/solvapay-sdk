@@ -450,9 +450,12 @@ export interface SolvaPayClient {
 
   /**
    * POST /v1/sdk/invoices/{ref}/attempts: starts a bank payment for what remains
-   * on the invoice. Send the payer to `redirectUrl`; they come back to `returnUrl`
-   * once they have decided. Starting again returns the attempt still waiting for
-   * the payer. Sandbox only for now; live answers 409 `bank_payment_unavailable`.
+   * on the invoice. Send the payer to `redirectUrl`, SolvaPay's payment page: it
+   * sends them on to their bank and back, then to `returnUrl`. Once the bank
+   * accepts the payment the attempt is `processing`; it succeeds, and the invoice
+   * is paid, when the money reaches the payee. Starting again returns the attempt
+   * waiting for the payer or on its way. Sandbox only for now; live answers 409
+   * `bank_payment_unavailable`.
    */
   createInvoiceAttempt?(
     params: CreateInvoiceAttemptRequest & { ref: string } & ActingFor,
@@ -460,7 +463,8 @@ export interface SolvaPayClient {
 
   /**
    * GET /v1/sdk/invoices/{ref}/attempts/{attemptRef}: one attempt and how it
-   * ended. Read it when the payer comes back rather than trusting the return.
+   * stands. Read it when the payer comes back rather than trusting the return;
+   * `processing` means the money is on its way, not paid.
    */
   getInvoiceAttempt?(
     params: { ref: string; attemptRef: string } & ActingFor,

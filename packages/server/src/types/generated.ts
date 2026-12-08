@@ -275,7 +275,7 @@ export interface paths {
     put?: never
     /**
      * Start a bank payment on an invoice
-     * @description Starts a payment SolvaPay takes itself for what remains on the invoice. With `method: 'bank_payment'` the payer approves a transfer from their bank to the invoice's payee account: send them to `redirectUrl`, and they come back to `returnUrl` once they have decided. When the money has moved SolvaPay records the payment (`source: 'solvapay'`, the attempt's `ref` as evidence) and sends `invoice.paid` or `invoice.partially_paid`. An invoice has one attempt waiting for the payer at a time: starting again returns that one while it can still be used. Read the attempt, or wait for the webhook, rather than trusting the return alone. Bank payments are available in sandbox only for now.
+     * @description Starts a payment SolvaPay takes itself for what remains on the invoice. With `method: 'bank_payment'` the payer approves a transfer from their bank to the invoice's payee account: send them to `redirectUrl`, SolvaPay's payment page, which sends them on to their bank and back, then to `returnUrl`. Once the bank accepts the payment the attempt is `processing`; when the money reaches the payee SolvaPay records the payment (`source: 'solvapay'`, the attempt's `ref` as evidence) and sends `invoice.paid` or `invoice.partially_paid`. An invoice has one attempt waiting for the payer or on its way at a time: starting again returns that one while it can still be used. Read the attempt, or wait for the webhook, rather than trusting the return alone. Bank payments are available in sandbox only for now.
      */
     post: operations['createInvoiceAttempt']
     delete?: never
@@ -2581,6 +2581,8 @@ export interface components {
       region?: string
     }
     SdkInvoiceAttempt: {
+      /** @description When the bank accepted the payment */
+      acceptedAt?: string
       /**
        * What remained to pay when it started, in minor units
        * @example 125000
@@ -2606,15 +2608,15 @@ export interface components {
        * @example pay_A1B2C3D4
        */
       paymentRef?: string
-      /** @description Where to send the payer to approve the payment. Present while `awaiting_payer`. */
+      /** @description SolvaPay's payment page for the attempt: send the payer here. It sends them on to their bank, and shows how the payment stands when they come back. Present while `awaiting_payer` or `processing`. */
       redirectUrl?: string
       /** @example att_A1B2C3D4 */
       ref: string
       returnUrl: string
-      /** @description When the bank-payment provider said the money moved */
+      /** @description When the money reached the payee */
       settledAt?: string
       /**
-       * `awaiting_payer` until the payer decides at their bank. `succeeded`: the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+       * `awaiting_payer` until the payer decides at their bank. `processing`: the payer approved and the bank accepted the payment; the money is on its way and not on the invoice yet. A company account that needs a second signature stays here until the second person signs. `succeeded`: the money reached the payee and the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
        * @enum {string}
        */
       status:

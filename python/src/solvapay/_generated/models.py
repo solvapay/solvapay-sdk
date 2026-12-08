@@ -2041,6 +2041,10 @@ class SdkInvoiceAttempt(BaseModel):
         extra="allow",
         populate_by_name=True,
     )
+    accepted_at: Annotated[str | None, Field(alias="acceptedAt")] = None
+    """
+    When the bank accepted the payment
+    """
     amount: Annotated[int | float, Field(examples=[125000])]
     """
     What remained to pay when it started, in minor units
@@ -2063,13 +2067,13 @@ class SdkInvoiceAttempt(BaseModel):
     """
     redirect_url: Annotated[str | None, Field(alias="redirectUrl")] = None
     """
-    Where to send the payer to approve the payment. Present while `awaiting_payer`.
+    SolvaPay's payment page for the attempt: send the payer here. It sends them on to their bank, and shows how the payment stands when they come back. Present while `awaiting_payer` or `processing`.
     """
     ref: Annotated[str, Field(examples=["att_A1B2C3D4"])]
     return_url: Annotated[str, Field(alias="returnUrl")]
     settled_at: Annotated[str | None, Field(alias="settledAt")] = None
     """
-    When the bank-payment provider said the money moved
+    When the money reached the payee
     """
     status: (
         Literal[
@@ -2084,7 +2088,7 @@ class SdkInvoiceAttempt(BaseModel):
         | str
     )
     """
-    `awaiting_payer` until the payer decides at their bank. `succeeded`: the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+    `awaiting_payer` until the payer decides at their bank. `processing`: the payer approved and the bank accepted the payment; the money is on its way and not on the invoice yet. A company account that needs a second signature stays here until the second person signs. `succeeded`: the money reached the payee and the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
     """
     updated_at: Annotated[str, Field(alias="updatedAt")]
 
