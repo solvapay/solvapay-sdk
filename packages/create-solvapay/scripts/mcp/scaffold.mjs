@@ -790,17 +790,21 @@ function needsUnicodeMode(pattern) {
 
 // True for the shapes that make a backtracking engine take exponential time:
 // a repeated group (`*`, `+` or `{…}` after it) that itself holds a
-// quantifier, as in `^(\w+\.?)+$`, or that holds alternatives, as in
-// `^(a|ab)+$`. A heuristic that errs towards leaving a pattern out: that only
-// loses a check the upstream still makes, while a bad pattern runs on every
-// call.
+// quantifier (`?` included), as in `^(\w+\.?)+$` or `^(\d?\d)+$`, or that
+// holds alternatives, as in `^(a|ab)+$`. A heuristic that errs towards
+// leaving a pattern out: that only loses a check the upstream still makes,
+// while a bad pattern runs on every call.
 function canBacktrackBadly(pattern) {
   const groups = [] // per open group: does it hold a quantifier or `|`?
   let risky = false
+  // What came before: 'open' after `(`, 'quant' after a quantifier, so a
+  // `?` there opens a group form (`(?:`) or makes it lazy (`+?`).
+  let prev = 'atom'
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i]
     if (c === '\\') {
       i++
+      prev = 'atom'
       continue
     }
     if (c === '[') {
@@ -808,10 +812,12 @@ function canBacktrackBadly(pattern) {
       for (i++; i < pattern.length && pattern[i] !== ']'; i++) {
         if (pattern[i] === '\\') i++
       }
+      prev = 'atom'
       continue
     }
     if (c === '(') {
       groups.push(false)
+      prev = 'open'
       continue
     }
     if (c === ')') {
@@ -819,11 +825,14 @@ function canBacktrackBadly(pattern) {
       const repeated = /[*+{]/.test(pattern[i + 1] ?? '')
       if (repeated && inner) risky = true
       if (groups.length > 0 && (inner || repeated)) groups[groups.length - 1] = true
+      prev = 'atom'
       continue
     }
-    if ((c === '*' || c === '+' || c === '{' || c === '|') && groups.length > 0) {
+    const quantifier = c === '*' || c === '+' || c === '{' || (c === '?' && prev === 'atom')
+    if ((quantifier || c === '|') && groups.length > 0) {
       groups[groups.length - 1] = true
     }
+    prev = quantifier || c === '}' || c === '?' ? 'quant' : 'atom'
   }
   return risky
 }
