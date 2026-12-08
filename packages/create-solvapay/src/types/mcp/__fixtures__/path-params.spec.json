@@ -41,6 +41,22 @@
               "type": "string",
               "pattern": "["
             }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\p{L}+$"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^a\\-b$"
+            }
           }
         ],
         "responses": {

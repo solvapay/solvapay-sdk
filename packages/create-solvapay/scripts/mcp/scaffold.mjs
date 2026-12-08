@@ -726,22 +726,32 @@ function zodForParam(param) {
   return required ? z : `${z}.optional()`
 }
 
-// The spec's `minLength`, `maxLength` and `pattern` for a string parameter.
-// A pattern JavaScript can't compile is left out, since `new RegExp` would
-// throw when the generated module loads and take every tool down with it.
+// The spec's `pattern`, `minLength` and `maxLength` for a string parameter,
+// with JSON Schema's meaning:
+//   - Patterns compile with the `u` flag. Without it `\p{L}` is a literal
+//     `p{L}`, so a valid value such as "Zürich" would be refused. A pattern
+//     that doesn't compile with `u` is left out: emitting it without the flag
+//     would change its meaning, and a bad pattern would throw when the
+//     generated module loads and take every tool down with it.
+//   - Lengths count characters (code points). Zod's `.min()` and `.max()`
+//     count UTF-16 code units, so an emoji would count twice.
 function stringConstraints(param) {
   let out = ''
-  if (Number.isInteger(param.minLength)) out += `.min(${param.minLength})`
-  if (Number.isInteger(param.maxLength)) out += `.max(${param.maxLength})`
   if (typeof param.pattern === 'string' && isValidPattern(param.pattern)) {
-    out += `.regex(new RegExp(${JSON.stringify(param.pattern)}))`
+    out += `.regex(new RegExp(${JSON.stringify(param.pattern)}, "u"))`
+  }
+  if (Number.isInteger(param.minLength)) {
+    out += `.refine(s => [...s].length >= ${param.minLength}, "Must be at least ${param.minLength} characters")`
+  }
+  if (Number.isInteger(param.maxLength)) {
+    out += `.refine(s => [...s].length <= ${param.maxLength}, "Must be at most ${param.maxLength} characters")`
   }
   return out
 }
 
 function isValidPattern(pattern) {
   try {
-    new RegExp(pattern)
+    new RegExp(pattern, 'u')
     return true
   } catch {
     return false
