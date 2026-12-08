@@ -216,3 +216,64 @@ describe('createSolvaPayClient - invoices', () => {
     })
   })
 })
+
+describe('createSolvaPayClient - invoice attempts', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('starts a bank payment, naming a managed merchant in the header only', async () => {
+    const attempt = {
+      ref: 'att_1',
+      invoiceRef: 'inv_1',
+      method: 'bank_payment',
+      status: 'awaiting_payer',
+      amount: 125000,
+      currency: 'SEK',
+      redirectUrl: 'https://bank.example/pay/1',
+      returnUrl: 'https://merchant.example/back',
+      expiresAt: '2026-12-08T12:30:00.000Z',
+      createdAt: '2026-12-08T12:00:00.000Z',
+      updatedAt: '2026-12-08T12:00:00.000Z',
+    }
+    const sent = answer(attempt, 201)
+
+    const result = await client().createInvoiceAttempt!({
+      ref: 'inv_1',
+      merchant: 'prov_M1',
+      method: 'bank_payment',
+      returnUrl: 'https://merchant.example/back',
+    })
+
+    expect(result).toEqual(attempt)
+    const { url, method, headers, body } = sent()
+    expect([method, url]).toEqual(['POST', `${baseUrl}/v1/sdk/invoices/inv_1/attempts`])
+    expect(body).toEqual({ method: 'bank_payment', returnUrl: 'https://merchant.example/back' })
+    expect(headers[MERCHANT]).toBe('prov_M1')
+  })
+
+  it('gets an attempt by its encoded refs, without a body', async () => {
+    const sent = answer({ ref: 'att_1', status: 'succeeded', paymentRef: 'pay_1' })
+
+    const attempt = await client().getInvoiceAttempt!({ ref: 'inv_1', attemptRef: 'att/1' })
+
+    expect(attempt).toMatchObject({ status: 'succeeded', paymentRef: 'pay_1' })
+    expect(sent()).toMatchObject({
+      method: 'GET',
+      url: `${baseUrl}/v1/sdk/invoices/inv_1/attempts/att%2F1`,
+      body: undefined,
+    })
+  })
+
+  it('keeps the API error code when bank payments are not available', async () => {
+    answer({ code: 'bank_payment_unavailable', message: 'Bank payments are not available' }, 409)
+
+    await expect(
+      client().createInvoiceAttempt!({
+        ref: 'inv_1',
+        method: 'bank_payment',
+        returnUrl: 'https://merchant.example/back',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'bank_payment_unavailable' })
+  })
+})
