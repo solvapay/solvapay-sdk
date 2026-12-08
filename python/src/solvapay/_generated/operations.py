@@ -385,6 +385,44 @@ class AsyncSolvaPayApi:
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
 
+    async def create_invoice_attempt(
+        self,
+        *,
+        ref: str,
+        body: models.CreateInvoiceAttemptDto | dict[str, Any],
+        merchant: str | None = None,
+    ) -> models.SdkInvoiceAttempt:
+        """Start a bank payment on an invoice
+
+        POST /v1/sdk/invoices/{ref}/attempts"""
+        data = await self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/attempts",
+            query={},
+            headers={"X-SolvaPay-Merchant": merchant},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceAttempt, data)
+
+    async def get_invoice_attempt(
+        self,
+        *,
+        ref: str,
+        attempt_ref: str,
+        merchant: str | None = None,
+    ) -> models.SdkInvoiceAttempt:
+        """Get a payment attempt on an invoice
+
+        GET /v1/sdk/invoices/{ref}/attempts/{attemptRef}"""
+        data = await self._transport.request(
+            "GET",
+            f"/v1/sdk/invoices/{path_segment(ref)}/attempts/{path_segment(attempt_ref)}",
+            query={},
+            headers={"X-SolvaPay-Merchant": merchant},
+            body=None,
+        )
+        return self._transport.parse(models.SdkInvoiceAttempt, data)
+
     async def cancel_invoice(
         self,
         *,
@@ -1532,6 +1570,44 @@ class SolvaPayApi:
             body=None,
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
+
+    def create_invoice_attempt(
+        self,
+        *,
+        ref: str,
+        body: models.CreateInvoiceAttemptDto | dict[str, Any],
+        merchant: str | None = None,
+    ) -> models.SdkInvoiceAttempt:
+        """Start a bank payment on an invoice
+
+        POST /v1/sdk/invoices/{ref}/attempts"""
+        data = self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/attempts",
+            query={},
+            headers={"X-SolvaPay-Merchant": merchant},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceAttempt, data)
+
+    def get_invoice_attempt(
+        self,
+        *,
+        ref: str,
+        attempt_ref: str,
+        merchant: str | None = None,
+    ) -> models.SdkInvoiceAttempt:
+        """Get a payment attempt on an invoice
+
+        GET /v1/sdk/invoices/{ref}/attempts/{attemptRef}"""
+        data = self._transport.request(
+            "GET",
+            f"/v1/sdk/invoices/{path_segment(ref)}/attempts/{path_segment(attempt_ref)}",
+            query={},
+            headers={"X-SolvaPay-Merchant": merchant},
+            body=None,
+        )
+        return self._transport.parse(models.SdkInvoiceAttempt, data)
 
     def cancel_invoice(
         self,
