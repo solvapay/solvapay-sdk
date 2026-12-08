@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src"],
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": {
+      "@solvapay/core": ["../../packages/core/dist/index.d.ts"],
+      "@solvapay/server": ["../../packages/server/dist/index.d.ts"]
+    }
+  }
+}
