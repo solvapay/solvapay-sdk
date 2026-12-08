@@ -98,15 +98,18 @@ func NewClient(config Config) (*Client, error) {
 }
 
 // PathSegment is a path parameter, percent-encoded so a reference can never
-// change the path. An empty value is an error, and so are "." and "..":
-// PathEscape leaves dots alone, and a server or proxy that resolves dot
-// segments would read them as "this level" and "one level up".
+// change the path. An empty value is an error, and so is a value with a "."
+// or ".." piece (split on "/" and "\\"): a server or proxy that resolves dot
+// segments, after decoding %2F or not, would read them as "this level" and
+// "one level up".
 func PathSegment(value string) (string, error) {
 	if value == "" {
 		return "", newError("invalid_argument", "A path parameter is empty")
 	}
-	if value == "." || value == ".." {
-		return "", newError("invalid_argument", `A path parameter cannot be "`+value+`"`)
+	for _, piece := range strings.FieldsFunc(value, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if piece == "." || piece == ".." {
+			return "", newError("invalid_argument", `A path parameter cannot contain "`+piece+`" as a path step`)
+		}
 	}
 	return encodeURIComponent(value), nil
 }
