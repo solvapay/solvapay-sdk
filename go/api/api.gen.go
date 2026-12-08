@@ -5763,6 +5763,9 @@ type SdkInvoiceAddress struct {
 
 // SdkInvoiceAttempt defines model for SdkInvoiceAttempt.
 type SdkInvoiceAttempt struct {
+	// AcceptedAt When the bank accepted the payment
+	AcceptedAt *string `json:"acceptedAt,omitempty"`
+
 	// Amount What remained to pay when it started, in minor units
 	//
 	// Example: 125000
@@ -5790,17 +5793,17 @@ type SdkInvoiceAttempt struct {
 	// Example: pay_A1B2C3D4
 	PaymentRef *string `json:"paymentRef,omitempty"`
 
-	// RedirectUrl Where to send the payer to approve the payment. Present while `awaiting_payer`.
+	// RedirectUrl SolvaPay's payment page for the attempt: send the payer here. It sends them on to their bank, and shows how the payment stands when they come back. Present while `awaiting_payer` or `processing`.
 	RedirectUrl *string `json:"redirectUrl,omitempty"`
 
 	// Ref Example: att_A1B2C3D4
 	Ref       string `json:"ref"`
 	ReturnUrl string `json:"returnUrl"`
 
-	// SettledAt When the bank-payment provider said the money moved
+	// SettledAt When the money reached the payee
 	SettledAt *string `json:"settledAt,omitempty"`
 
-	// Status `awaiting_payer` until the payer decides at their bank. `succeeded`: the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+	// Status `awaiting_payer` until the payer decides at their bank. `processing`: the payer approved and the bank accepted the payment; the money is on its way and not on the invoice yet. A company account that needs a second signature stays here until the second person signs. `succeeded`: the money reached the payee and the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
 	Status    SdkInvoiceAttemptStatus `json:"status"`
 	UpdatedAt string                  `json:"updatedAt"`
 }
@@ -5808,7 +5811,7 @@ type SdkInvoiceAttempt struct {
 // SdkInvoiceAttemptMethod Example: bank_payment
 type SdkInvoiceAttemptMethod string
 
-// SdkInvoiceAttemptStatus `awaiting_payer` until the payer decides at their bank. `succeeded`: the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+// SdkInvoiceAttemptStatus `awaiting_payer` until the payer decides at their bank. `processing`: the payer approved and the bank accepted the payment; the money is on its way and not on the invoice yet. A company account that needs a second signature stays here until the second person signs. `succeeded`: the money reached the payee and the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
 type SdkInvoiceAttemptStatus string
 
 // SdkInvoiceLine defines model for SdkInvoiceLine.
