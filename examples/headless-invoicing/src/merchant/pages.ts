@@ -27,13 +27,20 @@ const STYLE = `
   .full { grid-column:1 / -1 }
 `
 
+/** Bank payment statuses where money has moved or may still move, and what the row says instead. */
+const HELD_BANK_PAYMENT: Partial<Record<string, string>> = {
+  processing: 'Bank payment on its way',
+  needs_review: 'Bank payment received, being reviewed',
+}
+
 export function accountPage(state: State): string {
   const credits = state.balance?.credits ?? 0
   const invoices = state.invoices
     .map(({ order, invoice, bankPayment }) => {
-      const onItsWay = bankPayment === 'processing'
+      // Money has moved, or may still move: don't offer to pay again.
+      const held = bankPayment ? HELD_BANK_PAYMENT[bankPayment] : undefined
       const actionable =
-        (invoice.status === 'open' || invoice.status === 'partially_paid') && !onItsWay
+        (invoice.status === 'open' || invoice.status === 'partially_paid') && !held
       const booked = Boolean(invoice.number)
       return `<tr>
         <td><b>${esc(invoice.ref)}</b><div class="muted">${esc(order.id)} · OCR ${esc(invoice.reference.value)}</div></td>
@@ -46,8 +53,8 @@ export function accountPage(state: State): string {
             ? `<form method="post" action="/invoices/${esc(invoice.ref)}/pay-by-bank"><button>Pay by bank</button></form>
                <form method="post" action="/invoices/${esc(invoice.ref)}/transfer"><button>Simulate transfer</button></form>
                <form method="post" action="/invoices/${esc(invoice.ref)}/cancel"><button>Cancel</button></form>`
-            : onItsWay
-              ? '<span class="muted">Bank payment on its way</span>'
+            : held
+              ? `<span class="muted">${esc(held)}</span>`
               : order.creditsGiven
                 ? `<span class="muted">${order.credits.toLocaleString('en')} credits given</span>`
                 : ''
