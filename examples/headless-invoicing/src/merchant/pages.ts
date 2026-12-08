@@ -30,8 +30,10 @@ const STYLE = `
 export function accountPage(state: State): string {
   const credits = state.balance?.credits ?? 0
   const invoices = state.invoices
-    .map(({ order, invoice }) => {
-      const actionable = invoice.status === 'open' || invoice.status === 'partially_paid'
+    .map(({ order, invoice, bankPayment }) => {
+      const onItsWay = bankPayment === 'processing'
+      const actionable =
+        (invoice.status === 'open' || invoice.status === 'partially_paid') && !onItsWay
       const booked = Boolean(invoice.number)
       return `<tr>
         <td><b>${esc(invoice.ref)}</b><div class="muted">${esc(order.id)} · OCR ${esc(invoice.reference.value)}</div></td>
@@ -44,9 +46,11 @@ export function accountPage(state: State): string {
             ? `<form method="post" action="/invoices/${esc(invoice.ref)}/pay-by-bank"><button>Pay by bank</button></form>
                <form method="post" action="/invoices/${esc(invoice.ref)}/transfer"><button>Simulate transfer</button></form>
                <form method="post" action="/invoices/${esc(invoice.ref)}/cancel"><button>Cancel</button></form>`
-            : order.creditsGiven
-              ? `<span class="muted">${order.credits.toLocaleString('en')} credits given</span>`
-              : ''
+            : onItsWay
+              ? '<span class="muted">Bank payment on its way</span>'
+              : order.creditsGiven
+                ? `<span class="muted">${order.credits.toLocaleString('en')} credits given</span>`
+                : ''
         }</td></tr>`
     })
     .join('')

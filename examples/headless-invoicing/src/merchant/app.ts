@@ -232,9 +232,10 @@ export class MerchantApp {
   }
 
   /**
-   * The customer pays by bank through SolvaPay. Returns where to send them.
-   * Asking again while they haven't decided returns the same attempt, so a
-   * second click can't start a second payment.
+   * The customer pays by bank through SolvaPay. Returns where to send them:
+   * SolvaPay's payment page for the invoice, which sends them on to their bank
+   * and back. Asking again while they haven't decided, or while the payment is
+   * on its way, returns the same attempt, so a second click can't pay twice.
    */
   async payByBank(invoiceRef: string, returnUrl: string): Promise<string> {
     const attempt = await this.solvapay.createInvoiceAttempt!({
@@ -246,7 +247,7 @@ export class MerchantApp {
     this.bankAttempts.set(invoiceRef, attempt.ref)
     this.note(
       'Merchant app',
-      `Started bank payment ${attempt.ref} for ${format(attempt.amount)} on ${invoiceRef}; sent the customer to their bank`,
+      `Started bank payment ${attempt.ref} for ${format(attempt.amount)} on ${invoiceRef}; sent the customer to SolvaPay's payment page`,
     )
     return attempt.redirectUrl
   }
@@ -261,7 +262,7 @@ export class MerchantApp {
     const attempt = await this.solvapay.getInvoiceAttempt!({ ref: invoiceRef, attemptRef })
     const outcome: Partial<Record<InvoiceAttempt['status'], string>> = {
       succeeded: `paid (payment ${attempt.paymentRef})`,
-      processing: 'approved; SolvaPay is recording the payment',
+      processing: 'approved at their bank; the money is on its way',
       failed: `not paid (${attempt.failureCode}); the invoice stays open`,
       cancelled: `withdrawn (${attempt.failureCode}); nothing was paid`,
       expired: 'expired; nothing was paid',
@@ -343,12 +344,27 @@ export class MerchantApp {
     }
   }
 
+  /**
+   * How the customer's bank payment on an unpaid invoice stands, so the page
+   * can say it is on its way instead of offering to pay again.
+   */
+  private async bankPaymentOf(invoice: Invoice): Promise<InvoiceAttempt['status'] | undefined> {
+    const attemptRef = this.bankAttempts.get(invoice.ref)
+    if (!attemptRef || (invoice.status !== 'open' && invoice.status !== 'partially_paid')) {
+      return undefined
+    }
+    const attempt = await this.solvapay.getInvoiceAttempt!({ ref: invoice.ref, attemptRef }).catch(
+      () => null,
+    )
+    return attempt?.status
+  }
+
   async state() {
     const invoices = await Promise.all(
-      [...this.orders.values()].reverse().map(async o => ({
-        order: o,
-        invoice: await this.solvapay.getInvoice!({ ref: o.invoiceRef }),
-      })),
+      [...this.orders.values()].reverse().map(async o => {
+        const invoice = await this.solvapay.getInvoice!({ ref: o.invoiceRef })
+        return { order: o, invoice, bankPayment: await this.bankPaymentOf(invoice) }
+      }),
     )
     const balance = this.customerRef
       ? await this.solvapay.getCustomerBalance!({ customerRef: this.customerRef }).catch(() => null)
