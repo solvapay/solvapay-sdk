@@ -218,8 +218,8 @@ describe('the merchant by its launch name', () => {
   })
 
   it('refuses a name no merchant claimed, even one that starts like it', async () => {
-    await expect(launch(['claude', 'opp', '--api', API])).rejects.toThrow(
-      'No merchant in the SolvaPay catalog is called "opp". Use its launch name or its prov_… reference.',
+    await expect(launch(['claude', 'acm', '--api', API])).rejects.toThrow(
+      'No merchant in the SolvaPay catalog is called "acm". Use its launch name or its prov_… reference.',
     )
     expect(opened).toEqual([])
   })

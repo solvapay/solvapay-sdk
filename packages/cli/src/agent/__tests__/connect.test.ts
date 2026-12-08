@@ -31,8 +31,8 @@ beforeEach(async () => {
   requestedName = 'Hermes'
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.slice(API.length)
-    if (path === '/catalog/merchants/opp') {
-      return Response.json({ message: 'No merchant in the catalog is called opp' }, { status: 404 })
+    if (path === '/catalog/merchants/acm') {
+      return Response.json({ message: 'No merchant in the catalog is called acm' }, { status: 404 })
     }
     if (path === '/catalog/merchants/acme') {
       return Response.json({ providerRef: PROV, mcpUrl: 'https://mcp.acme.test/mcp' })
@@ -134,8 +134,8 @@ describe('connect', () => {
   })
 
   it('refuses a launch name no merchant in the catalog has', async () => {
-    await expect(run(['connect', 'opp', '--client', 'hermes', '--api', API])).rejects.toThrow(
-      'No merchant in the SolvaPay catalog is called "opp". Use its launch name or its prov_… reference.',
+    await expect(run(['connect', 'acm', '--client', 'hermes', '--api', API])).rejects.toThrow(
+      'No merchant in the SolvaPay catalog is called "acm". Use its launch name or its prov_… reference.',
     )
     expect(opens).toBe(0)
   })
