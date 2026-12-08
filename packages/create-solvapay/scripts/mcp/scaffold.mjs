@@ -656,9 +656,11 @@ function renderToolFile({ operation: specOperation, schemes, tier, auth, serverB
   // carries `{ status, contentType, bodySnippet }` on the thrown
   // error so the MCP `isError` envelope tells the LLM (and the
   // human) exactly why upstream rejected the call.
-  const fetchImports = fetchInit.usesStringifyLossless
-    ? 'upstreamFetchJson, stringifyLossless'
-    : 'upstreamFetchJson'
+  const fetchImports = [
+    'upstreamFetchJson',
+    ...(fetchInit.usesStringifyLossless ? ['stringifyLossless'] : []),
+    ...(operation.parameters.some(p => p.in === 'path') ? ['pathSegment'] : []),
+  ].join(', ')
   const importLines = [
     "import { z } from 'zod'",
     "import type { AdditionalToolsContext } from '@solvapay/mcp'",
@@ -713,6 +715,7 @@ function zodForParam(param) {
   else if (format === 'uuid') z = 'z.string().uuid()'
   else if (format === 'email') z = 'z.string().email()'
   else z = 'z.string()'
+  if (z.startsWith('z.string()')) z += stringConstraints(param)
 
   if (description) {
     // Truncate to keep generated tool schemas readable. Long-form prose
@@ -721,6 +724,28 @@ function zodForParam(param) {
     z = `${z}.describe(${JSON.stringify(shortened)})`
   }
   return required ? z : `${z}.optional()`
+}
+
+// The spec's `minLength`, `maxLength` and `pattern` for a string parameter.
+// A pattern JavaScript can't compile is left out, since `new RegExp` would
+// throw when the generated module loads and take every tool down with it.
+function stringConstraints(param) {
+  let out = ''
+  if (Number.isInteger(param.minLength)) out += `.min(${param.minLength})`
+  if (Number.isInteger(param.maxLength)) out += `.max(${param.maxLength})`
+  if (typeof param.pattern === 'string' && isValidPattern(param.pattern)) {
+    out += `.regex(new RegExp(${JSON.stringify(param.pattern)}))`
+  }
+  return out
+}
+
+function isValidPattern(pattern) {
+  try {
+    new RegExp(pattern)
+    return true
+  } catch {
+    return false
+  }
 }
 
 // 64-bit integers exceed JavaScript's exact range (2^53 - 1), so they use
@@ -763,10 +788,14 @@ function shortenDescription(text) {
   return collapsed.length > 200 ? `${collapsed.slice(0, 197)}…` : collapsed
 }
 
+// Every path value goes through the template's `pathSegment`, which
+// percent-encodes it and refuses `.`, `..` and empty values. Inserting the
+// raw value let `../../admin/secrets?include=keys` reach another endpoint
+// on the upstream origin (DEV-1388).
 function renderUrlTemplate(baseUrl, operation) {
   let path = operation.path
   for (const param of operation.parameters.filter(p => p.in === 'path')) {
-    path = path.replace(`{${param.name}}`, `\${${inputAccess(param.name)}}`)
+    path = path.replace(`{${param.name}}`, `\${pathSegment(${inputAccess(param.name)})}`)
   }
   return `\`${joinUrl(baseUrl, path)}\``
 }
