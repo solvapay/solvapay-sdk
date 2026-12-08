@@ -72,23 +72,28 @@ describe('scaffold.mjs — path parameters', () => {
     )
 
     // The spec's constraints reach the tool schema. Patterns use Unicode
-    // semantics (the `u` flag), as JSON Schema does, and lengths count
-    // characters, not UTF-16 code units.
+    // semantics (the `u` flag), as JSON Schema does. Lengths count characters,
+    // not UTF-16 code units, and `.meta()` keeps them in the schema that
+    // `tools/list` shows.
     expect(tool).toContain(
       'itemId: z.string().regex(new RegExp("^[a-z0-9-]+$", "u"))' +
         '.refine(s => [...s].length >= 3, "Must be at least 3 characters")' +
-        '.refine(s => [...s].length <= 40, "Must be at most 40 characters"),',
+        '.refine(s => [...s].length <= 40, "Must be at most 40 characters")' +
+        '.meta({ minLength: 3, maxLength: 40 }),',
     )
     expect(tool).toContain(
-      'q: z.string().refine(s => [...s].length <= 100, "Must be at most 100 characters").optional(),',
+      'q: z.string().refine(s => [...s].length <= 100, "Must be at most 100 characters")' +
+        '.meta({ maxLength: 100 }).optional(),',
     )
     expect(tool).toContain(
       String.raw`city: z.string().regex(new RegExp("^\\p{L}+$", "u")).optional(),`,
     )
-    // A pattern that doesn't compile with Unicode semantics is left out rather
-    // than emitted with a different meaning or breaking the module.
+    // A pattern that only compiles without `u`, and uses nothing that `u`
+    // changes, keeps its meaning without the flag.
+    expect(tool).toContain(String.raw`code: z.string().regex(new RegExp("^a\\-b$")).optional(),`)
+    // A pattern that doesn't compile at all is left out rather than breaking
+    // the module.
     expect(tool).toContain('tag: z.string().optional(),')
-    expect(tool).toContain('code: z.string().optional(),')
 
     // The generated URL expression keeps a hostile value inside /v1/items/.
     const urlExpr = tool.match(/const url = new URL\((`[^`]*`)\)/)?.[1]
