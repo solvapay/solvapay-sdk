@@ -1,0 +1,142 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Path Params",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.example.com/v1"
+    }
+  ],
+  "paths": {
+    "/items/{itemId}": {
+      "get": {
+        "operationId": "getItem",
+        "summary": "Get an item",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$",
+              "minLength": 3,
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "["
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\p{L}+$"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^a\\-b$"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\w+\\.?)+$",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "word",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(a|ab)+$"
+            }
+          },
+          {
+            "name": "place",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\pL+$"
+            }
+          },
+          {
+            "name": "mixed",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\pL\\pN ]+$"
+            }
+          },
+          {
+            "name": "accent",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^caf\\u00e$"
+            }
+          },
+          {
+            "name": "digits",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d?\\d)+$"
+            }
+          },
+          {
+            "name": "pair",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^([a-z]\\d?[a-z]?)+$"
+            }
+          },
+          {
+            "name": "pairs",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:ab)+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

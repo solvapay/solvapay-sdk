@@ -656,9 +656,11 @@ function renderToolFile({ operation: specOperation, schemes, tier, auth, serverB
   // carries `{ status, contentType, bodySnippet }` on the thrown
   // error so the MCP `isError` envelope tells the LLM (and the
   // human) exactly why upstream rejected the call.
-  const fetchImports = fetchInit.usesStringifyLossless
-    ? 'upstreamFetchJson, stringifyLossless'
-    : 'upstreamFetchJson'
+  const fetchImports = [
+    'upstreamFetchJson',
+    ...(fetchInit.usesStringifyLossless ? ['stringifyLossless'] : []),
+    ...(operation.parameters.some(p => p.in === 'path') ? ['pathSegment'] : []),
+  ].join(', ')
   const importLines = [
     "import { z } from 'zod'",
     "import type { AdditionalToolsContext } from '@solvapay/mcp'",
@@ -713,6 +715,7 @@ function zodForParam(param) {
   else if (format === 'uuid') z = 'z.string().uuid()'
   else if (format === 'email') z = 'z.string().email()'
   else z = 'z.string()'
+  if (z.startsWith('z.string()')) z += stringConstraints(param)
 
   if (description) {
     // Truncate to keep generated tool schemas readable. Long-form prose
@@ -721,6 +724,126 @@ function zodForParam(param) {
     z = `${z}.describe(${JSON.stringify(shortened)})`
   }
   return required ? z : `${z}.optional()`
+}
+
+// The spec's `pattern`, `minLength` and `maxLength` for a string parameter,
+// with JSON Schema's meaning:
+//   - Lengths count characters (code points) through `refine`, since Zod's
+//     `.min()` and `.max()` count UTF-16 code units and an emoji would count
+//     twice. They run first and `abort`, so a value that is too long never
+//     reaches the pattern. `.meta()` keeps `minLength` and `maxLength` in the
+//     JSON Schema that `tools/list` shows, which `refine` alone would drop.
+//   - Patterns compile with the `u` flag. Without it `\p{L}` is a literal
+//     `p{L}`, so a valid value such as "Zürich" would be refused. A pattern
+//     that only compiles without `u` (an escaped `-` outside a class, say)
+//     keeps its meaning without the flag, as long as it uses nothing `u`
+//     changes (`\p{`, `\P{`, `\u{`).
+//   - A pattern is left out when it doesn't compile, since it would throw
+//     when the generated module loads and take every tool down with it, and
+//     when it can backtrack for exponential time (see `canBacktrackBadly`):
+//     the tool validates every call with it, so one crafted value could pin
+//     the Worker's CPU.
+function stringConstraints(param) {
+  let out = ''
+  const meta = []
+  if (Number.isInteger(param.minLength)) {
+    out += `.refine(s => [...s].length >= ${param.minLength}, { error: "Must be at least ${param.minLength} characters", abort: true })`
+    meta.push(`minLength: ${param.minLength}`)
+  }
+  if (Number.isInteger(param.maxLength)) {
+    out += `.refine(s => [...s].length <= ${param.maxLength}, { error: "Must be at most ${param.maxLength} characters", abort: true })`
+    meta.push(`maxLength: ${param.maxLength}`)
+  }
+  const flags = typeof param.pattern === 'string' ? patternFlags(param.pattern) : null
+  if (flags !== null) {
+    const args = [JSON.stringify(param.pattern), ...(flags ? [JSON.stringify(flags)] : [])]
+    out += `.regex(new RegExp(${args.join(', ')}))`
+  }
+  if (meta.length > 0) out += `.meta({ ${meta.join(', ')} })`
+  return out
+}
+
+// 'u' when the pattern compiles with Unicode semantics, '' when it only
+// compiles without them and uses nothing they change, null when it can't be
+// used.
+function patternFlags(pattern) {
+  if (canBacktrackBadly(pattern)) return null
+  if (compiles(pattern, 'u')) return 'u'
+  if (!needsUnicodeMode(pattern) && compiles(pattern, '')) return ''
+  return null
+}
+
+// True when the pattern uses an escape that means something else, or
+// nothing, without the `u` flag: any `\p` or `\P` (`\p{L}`, or PCRE's short
+// `\pL`), and any `\u` not followed by four hex digits (`\u{e9}`, `\u00e`).
+// Without `u` these read as the letters `p`, `P` and `u`.
+function needsUnicodeMode(pattern) {
+  for (let i = 0; i < pattern.length; i++) {
+    if (pattern[i] !== '\\') continue
+    const next = pattern[i + 1]
+    if (next === 'p' || next === 'P') return true
+    if (next === 'u' && !/^[0-9a-fA-F]{4}$/.test(pattern.slice(i + 2, i + 6))) return true
+    i++
+  }
+  return false
+}
+
+// True for the shapes that make a backtracking engine take exponential time:
+// a repeated group (`*`, `+` or `{…}` after it) that itself holds a
+// quantifier (`?` included), as in `^(\w+\.?)+$` or `^(\d?\d)+$`, or that
+// holds alternatives, as in `^(a|ab)+$`. A heuristic that errs towards
+// leaving a pattern out: that only loses a check the upstream still makes,
+// while a bad pattern runs on every call.
+function canBacktrackBadly(pattern) {
+  const groups = [] // per open group: does it hold a quantifier or `|`?
+  let risky = false
+  // What came before: 'open' after `(`, 'quant' after a quantifier, so a
+  // `?` there opens a group form (`(?:`) or makes it lazy (`+?`).
+  let prev = 'atom'
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i]
+    if (c === '\\') {
+      i++
+      prev = 'atom'
+      continue
+    }
+    if (c === '[') {
+      // Skip a character class: quantifier characters inside it are literal.
+      for (i++; i < pattern.length && pattern[i] !== ']'; i++) {
+        if (pattern[i] === '\\') i++
+      }
+      prev = 'atom'
+      continue
+    }
+    if (c === '(') {
+      groups.push(false)
+      prev = 'open'
+      continue
+    }
+    if (c === ')') {
+      const inner = groups.pop() ?? false
+      const repeated = /[*+{]/.test(pattern[i + 1] ?? '')
+      if (repeated && inner) risky = true
+      if (groups.length > 0 && (inner || repeated)) groups[groups.length - 1] = true
+      prev = 'atom'
+      continue
+    }
+    const quantifier = c === '*' || c === '+' || c === '{' || (c === '?' && prev === 'atom')
+    if ((quantifier || c === '|') && groups.length > 0) {
+      groups[groups.length - 1] = true
+    }
+    prev = quantifier || c === '}' || c === '?' ? 'quant' : 'atom'
+  }
+  return risky
+}
+
+function compiles(pattern, flags) {
+  try {
+    new RegExp(pattern, flags)
+    return true
+  } catch {
+    return false
+  }
 }
 
 // 64-bit integers exceed JavaScript's exact range (2^53 - 1), so they use
@@ -763,10 +886,14 @@ function shortenDescription(text) {
   return collapsed.length > 200 ? `${collapsed.slice(0, 197)}…` : collapsed
 }
 
+// Every path value goes through the template's `pathSegment`, which
+// percent-encodes it and refuses `.`, `..` and empty values. Inserting the
+// raw value let `../../admin/secrets?include=keys` reach another endpoint
+// on the upstream origin (DEV-1388).
 function renderUrlTemplate(baseUrl, operation) {
   let path = operation.path
   for (const param of operation.parameters.filter(p => p.in === 'path')) {
-    path = path.replace(`{${param.name}}`, `\${${inputAccess(param.name)}}`)
+    path = path.replace(`{${param.name}}`, `\${pathSegment(${inputAccess(param.name)})}`)
   }
   return `\`${joinUrl(baseUrl, path)}\``
 }

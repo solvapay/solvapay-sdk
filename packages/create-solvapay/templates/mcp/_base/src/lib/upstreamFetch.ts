@@ -150,3 +150,23 @@ export async function upstreamFetchJson<T = unknown>(
     })
   }
 }
+
+/**
+ * Encodes one path parameter value for a generated tool's upstream URL.
+ *
+ * `encodeURIComponent` turns `/`, `?`, `#` and `%` into escapes, so the
+ * value stays inside its own path segment and can't add a query string.
+ * It leaves `.` alone, and the URL parser reads a segment of `.` or `..`
+ * as "this folder" or "the parent folder". Some upstreams, or proxies in
+ * front of them, also decode `%2F` or a backslash before resolving those
+ * segments, so a value is refused when any of its pieces, split on `/` and
+ * `\`, is `.` or `..`. An empty value, which would drop the segment, is
+ * refused too.
+ */
+export function pathSegment(value: unknown): string {
+  const text = String(value)
+  if (text === '' || text.split(/[\\/]/).some(piece => piece === '.' || piece === '..')) {
+    throw new Error(`Invalid path parameter value: ${JSON.stringify(text)}`)
+  }
+  return encodeURIComponent(text)
+}
