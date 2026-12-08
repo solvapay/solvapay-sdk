@@ -55,11 +55,11 @@ beforeEach(async () => {
   revoked = false
   spendReads = 0
   lookups = []
-  handles = { opper: PROV, 'opper.ai': PROV }
+  handles = { acme: PROV, 'acme.ai': PROV }
   listing = { providerRef: PROV, anthropicBaseUrl: MODEL_URL, defaultModel: 'claude-haiku-4-5' }
   claims = [
     { status: 'pending', retryAfterSeconds: 3 },
-    { status: 'approved', agentKey: 'agk_SECRET', agentRef: 'agt_CLAUDE01', providerRef: PROV, merchantName: 'Opper' },
+    { status: 'approved', agentKey: 'agk_SECRET', agentRef: 'agt_CLAUDE01', providerRef: PROV, merchantName: 'Acme' },
   ]
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.slice(API.length)
@@ -160,14 +160,14 @@ describe('launch claude', () => {
   })
 
   it('launches straight away with a saved key, without connecting again', async () => {
-    await saveKey(env, { providerRef: PROV, agentKey: 'agk_SECRET', agentRef: 'agt_A', merchantName: 'Opper', api: API })
+    await saveKey(env, { providerRef: PROV, agentKey: 'agk_SECRET', agentRef: 'agt_A', merchantName: 'Acme', api: API })
     expect(await launch(['claude', PROV, ...MODEL_FLAGS])).toBe(0)
     expect(opened).toEqual([])
     expect(started).toHaveLength(1)
   })
 
   it('fails before Claude Code starts when the key was revoked', async () => {
-    await saveKey(env, { providerRef: PROV, agentKey: 'agk_SECRET', agentRef: 'agt_A', merchantName: 'Opper', api: API })
+    await saveKey(env, { providerRef: PROV, agentKey: 'agk_SECRET', agentRef: 'agt_A', merchantName: 'Acme', api: API })
     revoked = true
     await expect(launch(['claude', PROV, ...MODEL_FLAGS])).rejects.toThrow(/SolvaPay refused this machine's agent key \(401/)
     expect(started).toEqual([])
@@ -202,13 +202,13 @@ describe('launch claude', () => {
 
 describe('the merchant by its launch name', () => {
   it('finds the merchant whose launch name it is, exactly', async () => {
-    expect(await launch(['claude', 'opper', '--api', API])).toBe(0)
-    expect(lookups).toEqual(['opper'])
+    expect(await launch(['claude', 'acme', '--api', API])).toBe(0)
+    expect(lookups).toEqual(['acme'])
     expect(opened).toEqual([{ providerRef: PROV, name: 'Claude Code', client: 'claude' }])
     expect(await readKey(env, PROV)).not.toBeNull()
 
-    expect(await launch(['claude', 'Opper.AI', '--api', API])).toBe(0)
-    expect(lookups).toEqual(['opper', 'opper.ai'])
+    expect(await launch(['claude', 'Acme.AI', '--api', API])).toBe(0)
+    expect(lookups).toEqual(['acme', 'acme.ai'])
     expect(opened).toHaveLength(1)
   })
 
@@ -227,7 +227,7 @@ describe('the merchant by its launch name', () => {
 
 describe('the spend on exit', () => {
   it('says how many calls had not settled when it stopped waiting', async () => {
-    await saveKey(env, { providerRef: PROV, agentKey: 'agk_SECRET', agentRef: 'agt_A', merchantName: 'Opper', api: API })
+    await saveKey(env, { providerRef: PROV, agentKey: 'agk_SECRET', agentRef: 'agt_A', merchantName: 'Acme', api: API })
     vi.stubGlobal('fetch', async (url: string) =>
       Response.json({ agentRef: 'agt_A', providerRef: PROV, since: url, calls: 1, inFlight: 2, spent: { amount: '0.001', currency: 'USD' } }),
     )
@@ -244,7 +244,7 @@ describe('the spend on exit', () => {
 
 describe('plain refusals', () => {
   it("says plainly that live agent payments aren't open yet when the key is refused for it", async () => {
-    await saveKey(env, { providerRef: PROV, agentKey: 'agk_SECRET', agentRef: 'agt_A', merchantName: 'Opper', api: API })
+    await saveKey(env, { providerRef: PROV, agentKey: 'agk_SECRET', agentRef: 'agt_A', merchantName: 'Acme', api: API })
     vi.stubGlobal('fetch', async () =>
       Response.json({ code: 'agent_live_disabled', message: 'Live agent payments are switched off' }, { status: 403 }),
     )
@@ -260,10 +260,10 @@ describe('launch hermes', () => {
     expect(opened).toEqual([{ providerRef: PROV, name: 'Hermes', client: 'hermes' }])
     const [hermes] = started
     expect(hermes.command).toBe('hermes')
-    expect(hermes.args).toEqual(['chat', '--model', 'custom:opper:claude-haiku-4-5', '-q', 'say hi'])
+    expect(hermes.args).toEqual(['chat', '--model', 'custom:acme:claude-haiku-4-5', '-q', 'say hi'])
     expect(await readFile(join(env.HERMES_HOME, '.env'), 'utf8')).toBe('SOLVAPAY_KEY_PROV_E4YWS8H8=agk_SECRET\n')
     expect(await readFile(join(env.HERMES_HOME, 'config.yaml'), 'utf8')).toContain(
-      `providers:\n  opper:\n    api: ${MODEL_URL}\n    transport: anthropic_messages\n    key_env: SOLVAPAY_KEY_PROV_E4YWS8H8`,
+      `providers:\n  acme:\n    api: ${MODEL_URL}\n    transport: anthropic_messages\n    key_env: SOLVAPAY_KEY_PROV_E4YWS8H8`,
     )
     expect(said.join('\n')).not.toContain('agk_SECRET')
   })

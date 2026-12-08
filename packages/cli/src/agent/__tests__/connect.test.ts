@@ -34,11 +34,11 @@ beforeEach(async () => {
     if (path === '/catalog/merchants/opp') {
       return Response.json({ message: 'No merchant in the catalog is called opp' }, { status: 404 })
     }
-    if (path === '/catalog/merchants/opper') {
-      return Response.json({ providerRef: PROV, mcpUrl: 'https://mcp.opper.test/mcp' })
+    if (path === '/catalog/merchants/acme') {
+      return Response.json({ providerRef: PROV, mcpUrl: 'https://mcp.acme.test/mcp' })
     }
     if (path === `/catalog/listings/${PROV}`) {
-      return Response.json({ providerRef: PROV, mcpUrl: 'https://mcp.opper.test/mcp' })
+      return Response.json({ providerRef: PROV, mcpUrl: 'https://mcp.acme.test/mcp' })
     }
     if (path === '/agent/connect-requests' && init?.method === 'POST') {
       expect(JSON.parse(String(init.body))).toEqual({ providerRef: PROV, name: requestedName, client: 'hermes' })
@@ -68,9 +68,9 @@ afterEach(() => vi.unstubAllGlobals())
 describe('connect', () => {
   it('prints the command to run again as one the shell reads back: the preview CLI, a quoted name', async () => {
     requestedName = "Erik's agent"
-    await run(['connect', 'opper', '--client', 'hermes', '--name', "Erik's agent", '--api', API], 'npx solvapay@preview')
+    await run(['connect', 'acme', '--client', 'hermes', '--name', "Erik's agent", '--api', API], 'npx solvapay@preview')
     expect(lines.join('\n')).toContain(
-      `run the same command again:\n  npx solvapay@preview connect opper --client hermes --name 'Erik'\\''s agent' --api ${API}`,
+      `run the same command again:\n  npx solvapay@preview connect acme --client hermes --name 'Erik'\\''s agent' --api ${API}`,
     )
   })
 
@@ -82,13 +82,13 @@ describe('connect', () => {
   })
 
   it("takes the merchant's launch name, and keeps it in the command to run again", async () => {
-    expect(await run(['connect', 'opper', '--client', 'hermes', '--api', API])).toBe(0)
-    expect(lines.join('\n')).toContain(`run the same command again:\n  npx solvapay connect opper --client hermes --api ${API}`)
+    expect(await run(['connect', 'acme', '--client', 'hermes', '--api', API])).toBe(0)
+    expect(lines.join('\n')).toContain(`run the same command again:\n  npx solvapay connect acme --client hermes --api ${API}`)
     expect(opens).toBe(1)
 
     // The re-run finds the waiting request under the merchant the name resolved to.
     claims.splice(0, claims.length, { status: 'pending', retryAfterSeconds: 3 })
-    expect(await run(['connect', 'opper', '--client', 'hermes', '--api', API, '--timeout', '0'])).toBe(2)
+    expect(await run(['connect', 'acme', '--client', 'hermes', '--api', API, '--timeout', '0'])).toBe(2)
     expect(lines.at(-1)).toContain('has not approved yet')
     expect(opens).toBe(1)
   })
@@ -101,13 +101,13 @@ describe('connect', () => {
   })
 
   it.each([
-    ['agent_payments_not_enabled', 'Opper does not take agent payments yet.', "This merchant doesn't take SolvaPay agent payments yet."],
+    ['agent_payments_not_enabled', 'Acme does not take agent payments yet.', "This merchant doesn't take SolvaPay agent payments yet."],
     ['feature_not_enabled', 'Feature agent_payments is not enabled', "This merchant doesn't take SolvaPay agent payments yet."],
     ['agent_live_disabled', 'Live agent payments are switched off', "Live agent payments aren't open yet. Use sandbox"],
   ])('says %s plainly instead of the raw 403', async (code, message, plain) => {
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       const path = url.slice(API.length)
-      if (path === `/catalog/listings/${PROV}`) return Response.json({ providerRef: PROV, mcpUrl: 'https://mcp.opper.test/mcp' })
+      if (path === `/catalog/listings/${PROV}`) return Response.json({ providerRef: PROV, mcpUrl: 'https://mcp.acme.test/mcp' })
       if (path === '/agent/connect-requests' && init?.method === 'POST') {
         return Response.json({ code, message }, { status: 403 })
       }
@@ -122,7 +122,7 @@ describe('connect', () => {
   it('keeps the raw failure for a refusal it has no plain message for', async () => {
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       const path = url.slice(API.length)
-      if (path === `/catalog/listings/${PROV}`) return Response.json({ providerRef: PROV, mcpUrl: 'https://mcp.opper.test/mcp' })
+      if (path === `/catalog/listings/${PROV}`) return Response.json({ providerRef: PROV, mcpUrl: 'https://mcp.acme.test/mcp' })
       if (path === '/agent/connect-requests' && init?.method === 'POST') {
         return Response.json({ code: 'something_else', message: 'No.' }, { status: 403 })
       }
@@ -148,51 +148,51 @@ describe('connect', () => {
       agentKey: 'agk_SECRET',
       agentRef: 'agt_HERMES01',
       providerRef: PROV,
-      merchantName: 'Opper',
+      merchantName: 'Acme',
     })
     await run(['connect', PROV, '--client', 'hermes', '--api', API])
 
     expect(await run(['connect', PROV, '--client', 'hermes', '--api', API])).toBe(0)
 
     expect(lines.join('\n')).not.toContain('agk_SECRET')
-    expect(lines.at(-1)).toContain('Connected to Opper as agent agt_HERMES01')
+    expect(lines.at(-1)).toContain('Connected to Acme as agent agt_HERMES01')
     expect(await readFile(join(home, '.env'), 'utf8')).toBe(
       `OPPER_KEY=op_1\n${keyEnvName(PROV)}=agk_SECRET\n`,
     )
     const config = await readFile(join(home, 'config.yaml'), 'utf8')
     expect(config).toContain('default: claude-haiku-4-5')
-    expect(config).toContain('mcp_servers:\n  opper:\n    url: https://mcp.opper.test/mcp')
+    expect(config).toContain('mcp_servers:\n  acme:\n    url: https://mcp.acme.test/mcp')
     expect(config).toContain(`Authorization: Bearer \${${keyEnvName(PROV)}}`)
   })
 
   it('uses the MCP URL a site gives instead of the catalog listing', async () => {
-    claims.push({ status: 'approved', agentKey: 'agk_X', agentRef: 'agt_A', providerRef: PROV, merchantName: 'Opper' })
+    claims.push({ status: 'approved', agentKey: 'agk_X', agentRef: 'agt_A', providerRef: PROV, merchantName: 'Acme' })
     await run(['connect', PROV, '--client', 'hermes', '--api', API, '--mcp-url', 'https://site.test/mcp'])
     await run(['connect', PROV])
     expect(await readFile(join(home, 'config.yaml'), 'utf8')).toContain('url: https://site.test/mcp')
   })
 
   it('adds the merchant as a model provider paid with the key, without its MCP server', async () => {
-    claims.push({ status: 'approved', agentKey: 'agk_X', agentRef: 'agt_A', providerRef: PROV, merchantName: 'Opper' })
+    claims.push({ status: 'approved', agentKey: 'agk_X', agentRef: 'agt_A', providerRef: PROV, merchantName: 'Acme' })
     await run([
       'connect', PROV, '--client', 'hermes', '--api', API,
-      '--model-url', 'https://opper.test/v3/compat', '--model', 'aws/claude-sonnet-4-6-eu',
+      '--model-url', 'https://acme.test/v3/compat', '--model', 'aws/claude-sonnet-4-6-eu',
     ])
     expect(await run(['connect', PROV, '--client', 'hermes', '--api', API])).toBe(0)
 
     const config = await readFile(join(home, 'config.yaml'), 'utf8')
     expect(config).toContain(
-      'providers:\n  opper:\n    api: https://opper.test/v3/compat\n    transport: anthropic_messages\n' +
+      'providers:\n  acme:\n    api: https://acme.test/v3/compat\n    transport: anthropic_messages\n' +
         `    key_env: ${keyEnvName(PROV)}\n    default_model: aws/claude-sonnet-4-6-eu`,
     )
     expect(config).not.toContain('mcp_servers')
-    expect(lines.at(-1)).toContain('hermes chat --model custom:opper:aws/claude-sonnet-4-6-eu')
+    expect(lines.at(-1)).toContain('hermes chat --model custom:acme:aws/claude-sonnet-4-6-eu')
     expect(lines.at(-1)).not.toContain('/reload-mcp')
   })
 
   it('needs the model with the model URL', async () => {
     await expect(
-      run(['connect', PROV, '--client', 'hermes', '--api', API, '--model-url', 'https://opper.test/v3/compat']),
+      run(['connect', PROV, '--client', 'hermes', '--api', API, '--model-url', 'https://acme.test/v3/compat']),
     ).rejects.toThrow('--model-url and --model go together')
   })
 
@@ -225,13 +225,13 @@ describe('connect', () => {
   })
 
   it('says it is already connected instead of asking again, unless --new', async () => {
-    claims.push({ status: 'approved', agentKey: 'agk_X', agentRef: 'agt_A', providerRef: PROV, merchantName: 'Opper' })
+    claims.push({ status: 'approved', agentKey: 'agk_X', agentRef: 'agt_A', providerRef: PROV, merchantName: 'Acme' })
     const connect = ['connect', PROV, '--client', 'hermes', '--api', API]
     await run(connect)
     expect(await run(connect)).toBe(0)
 
     expect(await run(connect)).toBe(0)
-    expect(lines.at(-1)).toContain('Already connected to Opper as agent agt_A')
+    expect(lines.at(-1)).toContain('Already connected to Acme as agent agt_A')
     expect(opens).toBe(1)
 
     expect(await run([...connect, '--new'])).toBe(0)
@@ -244,7 +244,7 @@ describe('connect', () => {
       '--client was hermes, now claude',
     )
     await expect(run(['connect', PROV, '--mcp-url', 'https://elsewhere.test/mcp'])).rejects.toThrow(
-      '--mcp-url was https://mcp.opper.test/mcp, now https://elsewhere.test/mcp',
+      '--mcp-url was https://mcp.acme.test/mcp, now https://elsewhere.test/mcp',
     )
     expect(await run(['connect', PROV, '--client', 'hermes', '--api', API, '--new'])).toBe(0)
     expect(opens).toBe(2)
@@ -264,6 +264,6 @@ describe('connect', () => {
 
   it('names the env var and the server from the merchant', () => {
     expect(keyEnvName('prov_E4YWS8H8')).toBe('SOLVAPAY_KEY_PROV_E4YWS8H8')
-    expect(serverName('Opper AI!')).toBe('opper-ai')
+    expect(serverName('Acme AI!')).toBe('acme-ai')
   })
 })
