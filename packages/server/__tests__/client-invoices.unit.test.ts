@@ -26,7 +26,7 @@ const client = () => createSolvaPayClient({ apiKey, apiBaseUrl: baseUrl })
 
 const invoice: CreateInvoiceRequest = {
   origin: 'books',
-  externalRef: 'fortnox-1042',
+  externalRef: 'books-1042',
   number: '1042',
   issueDate: '2026-12-07',
   terms: 30,
@@ -153,12 +153,12 @@ describe('createSolvaPayClient - invoices', () => {
     const sent = answer({ invoices: [], total: 0, limit: 50, offset: 0 })
     await client().listInvoices!({
       status: 'open',
-      externalRef: 'fortnox-1042',
+      externalRef: 'books-1042',
       merchant: 'prov_M1',
     })
 
     const { url, headers } = sent()
-    expect(url).toBe(`${baseUrl}/v1/sdk/invoices?status=open&externalRef=fortnox-1042`)
+    expect(url).toBe(`${baseUrl}/v1/sdk/invoices?status=open&externalRef=books-1042`)
     expect(headers[MERCHANT]).toBe('prov_M1')
   })
 
@@ -185,11 +185,11 @@ describe('createSolvaPayClient - invoices', () => {
 
   it('reports the number the books gave a checkout invoice', async () => {
     const sent = answer({ ref: 'inv_2' })
-    await client().markInvoiceIssued!({ ref: 'inv_2', externalRef: 'fortnox-1043', number: '1043' })
+    await client().markInvoiceIssued!({ ref: 'inv_2', externalRef: 'books-1043', number: '1043' })
 
     const { url, body } = sent()
     expect(url).toBe(`${baseUrl}/v1/sdk/invoices/inv_2/issued`)
-    expect(body).toEqual({ externalRef: 'fortnox-1043', number: '1043' })
+    expect(body).toEqual({ externalRef: 'books-1043', number: '1043' })
   })
 
   it('gets, marks viewed and cancels without a body', async () => {

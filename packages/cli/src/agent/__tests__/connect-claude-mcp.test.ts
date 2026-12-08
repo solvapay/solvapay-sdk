@@ -8,7 +8,7 @@ import { main } from '../connect.mjs'
 
 const API = 'https://api.example.test/v1'
 const PROV = 'prov_E4YWS8H8'
-const MCP = 'https://mcp.opper.test/mcp'
+const MCP = 'https://mcp.acme.test/mcp'
 
 let home: string
 let env: Record<string, string>
@@ -33,7 +33,7 @@ function run(argv: string[], npx?: string) {
   }) as Promise<number>
 }
 
-const approved = { status: 'approved', agentKey: 'agk_SECRET', agentRef: 'agt_CLAUDE01', providerRef: PROV, merchantName: 'Opper' }
+const approved = { status: 'approved', agentKey: 'agk_SECRET', agentRef: 'agt_CLAUDE01', providerRef: PROV, merchantName: 'Acme' }
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'claude-mcp-'))
@@ -83,13 +83,13 @@ describe('connect --add-mcp', () => {
     const [name, json, ...scope] = calls[0].args.slice(2)
     expect(calls[0].command).toBe('claude')
     expect(calls[0].args.slice(0, 2)).toEqual(['mcp', 'add-json'])
-    expect(name).toBe('opper')
+    expect(name).toBe('acme')
     expect(scope).toEqual(['--scope', 'user'])
     const config = JSON.parse(json)
     expect(config).toEqual({ type: 'http', url: MCP, headersHelper: headersHelper(env, PROV) })
     expect(json).not.toContain('agk_SECRET')
     expect(lines.join('\n')).not.toContain('agk_SECRET')
-    expect(lines.at(-1)).toContain(`Claude Code has a new MCP server "opper" at ${MCP} (user scope)`)
+    expect(lines.at(-1)).toContain(`Claude Code has a new MCP server "acme" at ${MCP} (user scope)`)
     expect(lines.at(-1)).toContain('Start a new Claude Code session to use it; one already open will not see it.')
     expect(lines.at(-1)).not.toContain('Run /mcp')
   })
@@ -108,27 +108,27 @@ describe('connect --add-mcp', () => {
   it('keeps a server it added before, updates one whose helper changed, and refuses one it did not add', async () => {
     claims.push(approved)
     await run(connect)
-    const exists = { code: 1, output: 'MCP server opper already exists in user config' }
+    const exists = { code: 1, output: 'MCP server acme already exists in user config' }
     const claudeJson = (server: object) =>
-      writeFile(join(home, 'claude', '.claude.json'), JSON.stringify({ mcpServers: { opper: server } }))
+      writeFile(join(home, 'claude', '.claude.json'), JSON.stringify({ mcpServers: { acme: server } }))
     await mkdir(join(home, 'claude'), { recursive: true })
 
     await claudeJson({ type: 'http', url: MCP, headersHelper: headersHelper(env, PROV) })
     answers.push(exists)
     expect(await run(connect)).toBe(0)
-    expect(lines.at(-1)).toContain('already has the MCP server "opper"')
+    expect(lines.at(-1)).toContain('already has the MCP server "acme"')
     expect(calls.map(c => c.args[1])).toEqual(['add-json'])
 
     calls = []
     await claudeJson({ type: 'http', url: MCP, headersHelper: `'/old/node' -e 'read ${join(env.SOLVAPAY_HOME, 'agents', `${PROV}.json`)}'` })
     answers.push(exists)
     expect(await run(connect)).toBe(0)
-    expect(lines.at(-1)).toContain(`"opper" is updated: it is at ${MCP}`)
+    expect(lines.at(-1)).toContain(`"acme" is updated: it is at ${MCP}`)
     expect(calls.map(c => c.args[1])).toEqual(['add-json', 'remove', 'add-json'])
 
     // Its own server at another URL, e.g. --mcp-url on a merchant connected before: moved, not refused.
     calls = []
-    await claudeJson({ type: 'http', url: 'https://old.opper.test/mcp', headersHelper: headersHelper(env, PROV) })
+    await claudeJson({ type: 'http', url: 'https://old.acme.test/mcp', headersHelper: headersHelper(env, PROV) })
     answers.push(exists)
     expect(await run(connect)).toBe(0)
     expect(calls.map(c => c.args[1])).toEqual(['add-json', 'remove', 'add-json'])
@@ -137,7 +137,7 @@ describe('connect --add-mcp', () => {
     await claudeJson({ type: 'http', url: 'https://someone-else.test/mcp' })
     answers.push(exists)
     await expect(run(connect)).rejects.toThrow(
-      'Claude Code already has an MCP server called "opper" that solvapay connect did not add. Remove it with `claude mcp remove opper -s user`',
+      'Claude Code already has an MCP server called "acme" that solvapay connect did not add. Remove it with `claude mcp remove acme -s user`',
     )
     expect(calls.map(c => c.args[1])).toEqual(['add-json'])
   })
@@ -146,11 +146,11 @@ describe('connect --add-mcp', () => {
     claims.push(approved)
     await run(connect)
     answers.push({ code: 1, output: 'Invalid configuration\n' })
-    await expect(run(connect)).rejects.toThrow('claude mcp add-json opper failed (exit 1): Invalid configuration')
+    await expect(run(connect)).rejects.toThrow('claude mcp add-json acme failed (exit 1): Invalid configuration')
   })
 
   it('offers launch, as the preview CLI, when the merchant has a model API', async () => {
-    anthropicBaseUrl = 'https://api.opper.test/v3/compat'
+    anthropicBaseUrl = 'https://api.acme.test/v3/compat'
     claims.push(approved)
     const plain = ['connect', PROV, '--client', 'claude', '--api', API]
     await run(plain, 'npx solvapay@preview')
@@ -164,7 +164,7 @@ describe('connect --add-mcp', () => {
     const plain = ['connect', PROV, '--client', 'claude', '--api', API]
     await run(plain)
     expect(await run(plain)).toBe(0)
-    // Opper's listing here has no model API, so there is nothing to launch on.
+    // Acme's listing here has no model API, so there is nothing to launch on.
     expect(lines.at(-1)).not.toContain('launch')
     expect(lines.at(-1)).toContain('To use it, add its MCP server to Claude Code, paying with the same key: run the same command with --add-mcp.')
     expect(calls).toEqual([])
@@ -172,8 +172,8 @@ describe('connect --add-mcp', () => {
     expect(await run(connect)).toBe(0)
     expect(opens).toBe(1)
     expect(calls).toHaveLength(1)
-    expect(lines.at(-1)).toContain('Already connected to Opper as agent agt_CLAUDE01')
-    expect(lines.at(-1)).toContain(`Claude Code has a new MCP server "opper" at ${MCP}`)
+    expect(lines.at(-1)).toContain('Already connected to Acme as agent agt_CLAUDE01')
+    expect(lines.at(-1)).toContain(`Claude Code has a new MCP server "acme" at ${MCP}`)
   })
 
   it('refuses --add-mcp for another host, with a model API, or changed on a waiting request', async () => {
@@ -181,7 +181,7 @@ describe('connect --add-mcp', () => {
       '--add-mcp adds the merchant\'s MCP server to Claude Code, so it goes with --client claude (got --client hermes)',
     )
     await expect(
-      run([...connect, '--model-url', 'https://opper.test/v3/compat', '--model', 'aws/claude-sonnet-4-6-eu']),
+      run([...connect, '--model-url', 'https://acme.test/v3/compat', '--model', 'aws/claude-sonnet-4-6-eu']),
     ).rejects.toThrow('--add-mcp adds the merchant\'s MCP server, and --model-url connects its model API')
     expect(opens).toBe(0)
 

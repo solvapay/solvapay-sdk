@@ -89,7 +89,7 @@ export interface UsageReport {
   /** The merchant's id for the report; a repeat returns the first report's results. */
   reportId: string
   customerRef: string
-  /** Where the merchant read its usage, for example `opper:/v2/analytics/usage`. */
+  /** Where the merchant read its usage, for example `acme:/v2/analytics/usage`. */
   source: string
   /** ISO 8601, `[from, to)`, in decision times. */
   window: { from: string; to: string }
