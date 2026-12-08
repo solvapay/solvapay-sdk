@@ -769,8 +769,23 @@ function stringConstraints(param) {
 function patternFlags(pattern) {
   if (canBacktrackBadly(pattern)) return null
   if (compiles(pattern, 'u')) return 'u'
-  if (!/\\[pPu]\{/.test(pattern) && compiles(pattern, '')) return ''
+  if (!needsUnicodeMode(pattern) && compiles(pattern, '')) return ''
   return null
+}
+
+// True when the pattern uses an escape that means something else, or
+// nothing, without the `u` flag: any `\p` or `\P` (`\p{L}`, or PCRE's short
+// `\pL`), and any `\u` not followed by four hex digits (`\u{e9}`, `\u00e`).
+// Without `u` these read as the letters `p`, `P` and `u`.
+function needsUnicodeMode(pattern) {
+  for (let i = 0; i < pattern.length; i++) {
+    if (pattern[i] !== '\\') continue
+    const next = pattern[i + 1]
+    if (next === 'p' || next === 'P') return true
+    if (next === 'u' && !/^[0-9a-fA-F]{4}$/.test(pattern.slice(i + 2, i + 6))) return true
+    i++
+  }
+  return false
 }
 
 // True for the shapes that make a backtracking engine take exponential time:

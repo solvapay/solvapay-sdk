@@ -74,6 +74,30 @@
               "type": "string",
               "pattern": "^(a|ab)+$"
             }
+          },
+          {
+            "name": "place",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\pL+$"
+            }
+          },
+          {
+            "name": "mixed",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\pL\\pN ]+$"
+            }
+          },
+          {
+            "name": "accent",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^caf\\u00e$"
+            }
           }
         ],
         "responses": {

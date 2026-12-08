@@ -104,6 +104,12 @@ describe('scaffold.mjs — path parameters', () => {
     // A pattern that only compiles without `u`, and uses nothing that `u`
     // changes, keeps its meaning without the flag.
     expect(tool).toContain(String.raw`code: z.string().regex(new RegExp("^a\\-b$")).optional(),`)
+    // PCRE and Java read `\pL` as a Unicode property and `\u00e` as an
+    // error. JavaScript refuses both with `u`, and without it reads them as
+    // the letters `p` and `u`, so these patterns are left out instead.
+    expect(tool).toContain('place: z.string().optional(),')
+    expect(tool).toContain('mixed: z.string().optional(),')
+    expect(tool).toContain('accent: z.string().optional(),')
     // A pattern that doesn't compile at all is left out rather than breaking
     // the module.
     expect(tool).toContain('tag: z.string().optional(),')
