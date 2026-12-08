@@ -8,6 +8,7 @@ for both the async and the blocking client.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import weakref
 from collections.abc import Mapping
@@ -39,13 +40,19 @@ USER_AGENT = f"solvapay-python/{_VERSION}"
 def path_segment(value: str) -> str:
     """A path parameter, percent-encoded so a reference can never change the path.
 
-    ``.`` and ``..`` are refused too: ``quote`` leaves dots alone, and httpx
-    resolves those segments as "this level" and "one level up".
+    A value with a ``.`` or ``..`` piece (split on ``/`` and ``\\``) is refused
+    too: ``quote`` leaves dots alone, httpx resolves those segments as "this
+    level" and "one level up", and a proxy that decodes ``%2F`` before
+    resolving the path would read the pieces the same way.
     """
     if not value:
         raise SolvaPayError("A path parameter is empty", code="invalid_argument")
-    if value in (".", ".."):
-        raise SolvaPayError(f'A path parameter cannot be "{value}"', code="invalid_argument")
+    dot_piece = next((p for p in re.split(r"[\\/]", value) if p in (".", "..")), None)
+    if dot_piece is not None:
+        raise SolvaPayError(
+            f'A path parameter cannot contain "{dot_piece}" as a path step',
+            code="invalid_argument",
+        )
     return quote(value, safe="")
 
 
