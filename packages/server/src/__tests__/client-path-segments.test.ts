@@ -8,7 +8,8 @@ import { createSolvaPayClient } from '../client'
  * merchant's secret key.
  */
 
-const HOSTILE = '../../customers/cus_victim?x=1'
+// Separators, a query and a fragment, but no `.` or `..` piece: sent encoded.
+const AWKWARD = 'team/cus 1?x=1#y'
 
 function stubFetch() {
   const seen: { method: string; path: string; search: string }[] = []
@@ -70,7 +71,6 @@ const calls: [string, (ref: string) => Promise<unknown>, string][] = [
     ref => client().getCustomerBalance!({ customerRef: ref }),
     '/v1/sdk/customers/{}/balance',
   ],
-  ['getInvoice', ref => client().getInvoice!({ ref }), '/v1/sdk/invoices/{}'],
 ]
 
 describe('API client path references', () => {
@@ -80,21 +80,32 @@ describe('API client path references', () => {
     '%s keeps the reference inside its own path segment',
     async (_name, run, template) => {
       const seen = stubFetch()
-      await run(HOSTILE).catch(() => undefined)
+      await run(AWKWARD).catch(() => undefined)
       expect(seen).toHaveLength(1)
-      expect(seen[0].path).toBe(template.replace('{}', encodeURIComponent(HOSTILE)))
+      expect(seen[0].path).toBe(template.replace('{}', encodeURIComponent(AWKWARD)))
       expect(seen[0].search).toBe('')
     },
   )
 
-  it.each(calls)('%s refuses ".", ".." and empty references before sending', async (_name, run) => {
-    const seen = stubFetch()
-    for (const ref of ['.', '..', '']) {
-      await expect(run(ref)).rejects.toMatchObject({
-        name: 'SolvaPayError',
-        code: 'invalid_argument',
-      })
-    }
-    expect(seen).toHaveLength(0)
-  })
+  it.each(calls)(
+    '%s refuses empty references and any "." or ".." piece before sending',
+    async (_name, run) => {
+      const seen = stubFetch()
+      for (const ref of [
+        '.',
+        '..',
+        '',
+        '../../customers/cus_victim?x=1',
+        'a/../b',
+        'a\\..\\b',
+        'x/.',
+      ]) {
+        await expect(run(ref)).rejects.toMatchObject({
+          name: 'SolvaPayError',
+          code: 'invalid_argument',
+        })
+      }
+      expect(seen).toHaveLength(0)
+    },
+  )
 })

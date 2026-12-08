@@ -178,15 +178,19 @@ export interface SolvaPayAgentClient {
 }
 
 /**
- * A reference as one path segment: percent-encoded, and never `.`, `..` or
- * empty, which the URL parser would read as "this level", "one level up" or a
- * missing segment. The same check as the Python and Go SDKs.
+ * A reference as one path segment: percent-encoded, never empty, and never
+ * with a `.` or `..` piece (split on `/` and `\`), which the URL parser, or a
+ * proxy that decodes `%2F` first, would read as a path step. The same check
+ * as the Python and Go SDKs.
  */
 function pathSegment(ref: string): string {
   const value = String(ref ?? '')
-  if (value === '' || value === '.' || value === '..') {
+  const dotPiece = value.split(/[\\/]/).find(piece => piece === '.' || piece === '..')
+  if (value === '' || dotPiece !== undefined) {
     throw new SolvaPayError(
-      value === '' ? 'A path parameter is empty' : `A path parameter cannot be "${value}"`,
+      value === ''
+        ? 'A path parameter is empty'
+        : `A path parameter cannot contain "${dotPiece}" as a path step`,
       { code: 'invalid_argument' },
     )
   }

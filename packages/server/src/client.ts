@@ -172,14 +172,19 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
   /**
    * A reference as one path segment: percent-encoded, so `/`, `?` and `#`
-   * can't change the path, and never `.`, `..` or empty, which the URL parser
-   * would read as "this level", "one level up" or a missing segment.
+   * can't change the path. Empty values are refused, and so is any value with
+   * a `.` or `..` piece (split on `/` and `\`): the URL parser reads those as
+   * "this level" and "one level up", and a proxy that decodes `%2F` before
+   * resolving the path would too.
    */
   const segment = (ref: string): string => {
     const value = String(ref ?? '')
-    if (value === '' || value === '.' || value === '..') {
+    const dotPiece = value.split(/[\\/]/).find(piece => piece === '.' || piece === '..')
+    if (value === '' || dotPiece !== undefined) {
       throw new SolvaPayError(
-        value === '' ? 'A path parameter is empty' : `A path parameter cannot be "${value}"`,
+        value === ''
+          ? 'A path parameter is empty'
+          : `A path parameter cannot contain "${dotPiece}" as a path step`,
         { code: 'invalid_argument' },
       )
     }

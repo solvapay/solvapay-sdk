@@ -37,8 +37,8 @@
     "result": {
       "status": 500,
       "body": {
-        "error": "A path parameter cannot be \"..\"",
-        "details": "A path parameter cannot be \"..\""
+        "error": "A path parameter cannot contain \"..\" as a path step",
+        "details": "A path parameter cannot contain \"..\" as a path step"
       },
       "apiCalls": [
         {
