@@ -98,6 +98,12 @@ describe('scaffold.mjs — path parameters', () => {
         '.meta({ maxLength: 64 }).optional(),',
     )
     expect(tool).toContain('word: z.string().optional(),')
+    // `?` is a quantifier too: `(\d?\d)+` can split a run of digits in
+    // exponentially many ways.
+    expect(tool).toContain('digits: z.string().optional(),')
+    expect(tool).toContain('pair: z.string().optional(),')
+    // `?` right after `(` opens a group form, not a quantifier.
+    expect(tool).toContain('pairs: z.string().regex(new RegExp("^(?:ab)+$", "u")).optional(),')
     expect(tool).toContain(
       String.raw`city: z.string().regex(new RegExp("^\\p{L}+$", "u")).optional(),`,
     )

@@ -98,6 +98,30 @@
               "type": "string",
               "pattern": "^caf\\u00e$"
             }
+          },
+          {
+            "name": "digits",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d?\\d)+$"
+            }
+          },
+          {
+            "name": "pair",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^([a-z]\\d?[a-z]?)+$"
+            }
+          },
+          {
+            "name": "pairs",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:ab)+$"
+            }
           }
         ],
         "responses": {
