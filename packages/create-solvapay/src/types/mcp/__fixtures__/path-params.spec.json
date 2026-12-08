@@ -57,6 +57,23 @@
               "type": "string",
               "pattern": "^a\\-b$"
             }
+          },
+          {
+            "name": "slug",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\w+\\.?)+$",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "word",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(a|ab)+$"
+            }
           }
         ],
         "responses": {

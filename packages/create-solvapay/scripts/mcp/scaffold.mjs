@@ -728,32 +728,36 @@ function zodForParam(param) {
 
 // The spec's `pattern`, `minLength` and `maxLength` for a string parameter,
 // with JSON Schema's meaning:
+//   - Lengths count characters (code points) through `refine`, since Zod's
+//     `.min()` and `.max()` count UTF-16 code units and an emoji would count
+//     twice. They run first and `abort`, so a value that is too long never
+//     reaches the pattern. `.meta()` keeps `minLength` and `maxLength` in the
+//     JSON Schema that `tools/list` shows, which `refine` alone would drop.
 //   - Patterns compile with the `u` flag. Without it `\p{L}` is a literal
 //     `p{L}`, so a valid value such as "Zürich" would be refused. A pattern
 //     that only compiles without `u` (an escaped `-` outside a class, say)
 //     keeps its meaning without the flag, as long as it uses nothing `u`
-//     changes (`\p{`, `\P{`, `\u{`). Any other pattern is left out: a bad
-//     one would throw when the generated module loads and take every tool
-//     down with it.
-//   - Lengths count characters (code points) through `refine`, since Zod's
-//     `.min()` and `.max()` count UTF-16 code units and an emoji would count
-//     twice. `.meta()` keeps `minLength` and `maxLength` in the JSON Schema
-//     that `tools/list` shows, which `refine` alone would drop.
+//     changes (`\p{`, `\P{`, `\u{`).
+//   - A pattern is left out when it doesn't compile, since it would throw
+//     when the generated module loads and take every tool down with it, and
+//     when it can backtrack for exponential time (see `canBacktrackBadly`):
+//     the tool validates every call with it, so one crafted value could pin
+//     the Worker's CPU.
 function stringConstraints(param) {
   let out = ''
+  const meta = []
+  if (Number.isInteger(param.minLength)) {
+    out += `.refine(s => [...s].length >= ${param.minLength}, { error: "Must be at least ${param.minLength} characters", abort: true })`
+    meta.push(`minLength: ${param.minLength}`)
+  }
+  if (Number.isInteger(param.maxLength)) {
+    out += `.refine(s => [...s].length <= ${param.maxLength}, { error: "Must be at most ${param.maxLength} characters", abort: true })`
+    meta.push(`maxLength: ${param.maxLength}`)
+  }
   const flags = typeof param.pattern === 'string' ? patternFlags(param.pattern) : null
   if (flags !== null) {
     const args = [JSON.stringify(param.pattern), ...(flags ? [JSON.stringify(flags)] : [])]
     out += `.regex(new RegExp(${args.join(', ')}))`
-  }
-  const meta = []
-  if (Number.isInteger(param.minLength)) {
-    out += `.refine(s => [...s].length >= ${param.minLength}, "Must be at least ${param.minLength} characters")`
-    meta.push(`minLength: ${param.minLength}`)
-  }
-  if (Number.isInteger(param.maxLength)) {
-    out += `.refine(s => [...s].length <= ${param.maxLength}, "Must be at most ${param.maxLength} characters")`
-    meta.push(`maxLength: ${param.maxLength}`)
   }
   if (meta.length > 0) out += `.meta({ ${meta.join(', ')} })`
   return out
@@ -763,9 +767,50 @@ function stringConstraints(param) {
 // compiles without them and uses nothing they change, null when it can't be
 // used.
 function patternFlags(pattern) {
+  if (canBacktrackBadly(pattern)) return null
   if (compiles(pattern, 'u')) return 'u'
   if (!/\\[pPu]\{/.test(pattern) && compiles(pattern, '')) return ''
   return null
+}
+
+// True for the shapes that make a backtracking engine take exponential time:
+// a repeated group (`*`, `+` or `{…}` after it) that itself holds a
+// quantifier, as in `^(\w+\.?)+$`, or that holds alternatives, as in
+// `^(a|ab)+$`. A heuristic that errs towards leaving a pattern out: that only
+// loses a check the upstream still makes, while a bad pattern runs on every
+// call.
+function canBacktrackBadly(pattern) {
+  const groups = [] // per open group: does it hold a quantifier or `|`?
+  let risky = false
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i]
+    if (c === '\\') {
+      i++
+      continue
+    }
+    if (c === '[') {
+      // Skip a character class: quantifier characters inside it are literal.
+      for (i++; i < pattern.length && pattern[i] !== ']'; i++) {
+        if (pattern[i] === '\\') i++
+      }
+      continue
+    }
+    if (c === '(') {
+      groups.push(false)
+      continue
+    }
+    if (c === ')') {
+      const inner = groups.pop() ?? false
+      const repeated = /[*+{]/.test(pattern[i + 1] ?? '')
+      if (repeated && inner) risky = true
+      if (groups.length > 0 && (inner || repeated)) groups[groups.length - 1] = true
+      continue
+    }
+    if ((c === '*' || c === '+' || c === '{' || c === '|') && groups.length > 0) {
+      groups[groups.length - 1] = true
+    }
+  }
+  return risky
 }
 
 function compiles(pattern, flags) {
