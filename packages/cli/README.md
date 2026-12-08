@@ -103,21 +103,21 @@ The other side of SolvaPay: a person (or their agent) paying a merchant that tak
 Live agent payments aren't open yet: payments run in sandbox with test money, and nothing real is charged. A merchant that doesn't take agent payments yet is refused with a plain message.
 
 ```bash
-# Start Claude Code on a merchant, paying with an agent key. The first time, it shows a
+# Start Claude Code on Opper, paying with an agent key. The first time, it shows a
 # /c/<code> link to approve on your phone; after that it starts straight away and
 # prints the session's spend on exit.
-npx solvapay launch claude <merchant>
+npx solvapay launch claude opper
 
 # The same for Hermes, with a prompt passed through to the agent
-npx solvapay launch hermes <merchant> -- -q "What changed in agent payments this week?"
+npx solvapay launch hermes opper -- -q "What changed in agent payments this week?"
 ```
 
-An agent connecting itself runs `npx solvapay connect <merchant> --client <claude|hermes>` and shows its user the link it prints. The merchant is its launch name in the SolvaPay catalog (for example `acme`) or its `prov_…` reference. The user signs in to SolvaPay to approve; if they have no account, one is made when they sign in. Once they have approved, it runs the same command again, which saves the key and sets the agent up; until then it says they have not answered yet. A declined or expired request is dropped, so the same command asks again; when already connected it says so (`--new` asks again anyway). Keys are kept one per merchant in `~/.solvapay/agents` (mode 600) and never printed.
+An agent connecting itself runs `npx solvapay connect <merchant> --client <claude|hermes>` and shows its user the link it prints. The merchant is its launch name in the SolvaPay catalog (`opper`) or its `prov_…` reference. The user signs in to SolvaPay to approve; if they have no account, one is made when they sign in. Once they have approved, it runs the same command again, which saves the key and sets the agent up; until then it says they have not answered yet. A declined or expired request is dropped, so the same command asks again; when already connected it says so (`--new` asks again anyway). Keys are kept one per merchant in `~/.solvapay/agents` (mode 600) and never printed.
 
 For Claude Code, `--add-mcp` also adds the merchant's MCP server once the connection is approved, so its tools are there in Claude Code paying with that key:
 
 ```bash
-npx solvapay connect <merchant> --client claude --add-mcp
+npx solvapay connect opper --client claude --add-mcp
 ```
 
 It runs `claude mcp add-json` at user scope with a `headersHelper` that reads the saved key on each connection, so the key never goes into Claude's config. Start a new Claude Code session to use it: one already open does not reread its config, not even in `/mcp`. Run on a merchant already connected, it adds the server without asking the owner again.
