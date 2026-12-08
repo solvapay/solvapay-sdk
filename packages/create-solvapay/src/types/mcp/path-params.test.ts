@@ -75,16 +75,29 @@ describe('scaffold.mjs — path parameters', () => {
     // semantics (the `u` flag), as JSON Schema does. Lengths count characters,
     // not UTF-16 code units, and `.meta()` keeps them in the schema that
     // `tools/list` shows.
+    // Length checks run first and stop validation when they fail, so a long
+    // value never reaches the pattern.
     expect(tool).toContain(
-      'itemId: z.string().regex(new RegExp("^[a-z0-9-]+$", "u"))' +
-        '.refine(s => [...s].length >= 3, "Must be at least 3 characters")' +
-        '.refine(s => [...s].length <= 40, "Must be at most 40 characters")' +
+      'itemId: z.string()' +
+        '.refine(s => [...s].length >= 3, { error: "Must be at least 3 characters", abort: true })' +
+        '.refine(s => [...s].length <= 40, { error: "Must be at most 40 characters", abort: true })' +
+        '.regex(new RegExp("^[a-z0-9-]+$", "u"))' +
         '.meta({ minLength: 3, maxLength: 40 }),',
     )
     expect(tool).toContain(
-      'q: z.string().refine(s => [...s].length <= 100, "Must be at most 100 characters")' +
+      'q: z.string()' +
+        '.refine(s => [...s].length <= 100, { error: "Must be at most 100 characters", abort: true })' +
         '.meta({ maxLength: 100 }).optional(),',
     )
+    // Patterns with nested quantifiers, or a repeated group with alternatives,
+    // can backtrack for exponential time on one crafted value, so they are
+    // left out. The length check stays.
+    expect(tool).toContain(
+      'slug: z.string()' +
+        '.refine(s => [...s].length <= 64, { error: "Must be at most 64 characters", abort: true })' +
+        '.meta({ maxLength: 64 }).optional(),',
+    )
+    expect(tool).toContain('word: z.string().optional(),')
     expect(tool).toContain(
       String.raw`city: z.string().regex(new RegExp("^\\p{L}+$", "u")).optional(),`,
     )
