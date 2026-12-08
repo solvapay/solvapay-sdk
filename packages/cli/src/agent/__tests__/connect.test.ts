@@ -142,7 +142,7 @@ describe('connect', () => {
 
   it('waits for the approval, then saves the key for Hermes without printing it', async () => {
     await writeFile(join(home, 'config.yaml'), 'model:\n  default: claude-haiku-4-5\n')
-    await writeFile(join(home, '.env'), 'OPPER_KEY=op_1\n')
+    await writeFile(join(home, '.env'), 'ACME_KEY=acme_1\n')
     claims.push({
       status: 'approved',
       agentKey: 'agk_SECRET',
@@ -157,7 +157,7 @@ describe('connect', () => {
     expect(lines.join('\n')).not.toContain('agk_SECRET')
     expect(lines.at(-1)).toContain('Connected to Acme as agent agt_HERMES01')
     expect(await readFile(join(home, '.env'), 'utf8')).toBe(
-      `OPPER_KEY=op_1\n${keyEnvName(PROV)}=agk_SECRET\n`,
+      `ACME_KEY=acme_1\n${keyEnvName(PROV)}=agk_SECRET\n`,
     )
     const config = await readFile(join(home, 'config.yaml'), 'utf8')
     expect(config).toContain('default: claude-haiku-4-5')
