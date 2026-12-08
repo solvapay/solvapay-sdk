@@ -8,8 +8,9 @@
  * bare `z.string()` that could not stop it.
  *
  * Generated tools now pass every path value through the template's
- * `pathSegment`, which percent-encodes it and refuses `.`, `..` and empty
- * values, and the tool schema keeps the spec's string constraints.
+ * `pathSegment`, which percent-encodes it and refuses empty values and any
+ * value with a `.` or `..` piece, and the tool schema keeps the spec's
+ * string constraints with JSON Schema's meaning.
  */
 
 import { spawn } from 'node:child_process'
@@ -29,18 +30,19 @@ const SELECTIONS = path.join(FIXTURES_DIR, 'path-params.selections.json')
 
 describe('template pathSegment', () => {
   it('percent-encodes separators, query and fragment characters', () => {
-    expect(pathSegment('../../admin/secrets?include=keys')).toBe(
-      '..%2F..%2Fadmin%2Fsecrets%3Finclude%3Dkeys',
-    )
+    expect(pathSegment('a/b?include=keys')).toBe('a%2Fb%3Finclude%3Dkeys')
     expect(pathSegment('a#b')).toBe('a%23b')
     expect(pathSegment('%2e%2e')).toBe('%252e%252e')
+    expect(pathSegment('v1.2..3')).toBe('v1.2..3')
     expect(pathSegment(42)).toBe('42')
   })
 
-  it('refuses values that would be read as a dot segment or an empty segment', () => {
-    expect(() => pathSegment('..')).toThrow(/path parameter/)
-    expect(() => pathSegment('.')).toThrow(/path parameter/)
-    expect(() => pathSegment('')).toThrow(/path parameter/)
+  it('refuses empty values and any `.` or `..` piece, split on / and \\', () => {
+    // Some upstreams decode %2F (or a backslash) before resolving dot
+    // segments, so `..%2Fadmin` would still climb there.
+    for (const value of ['', '.', '..', '../admin', 'a/../b', 'a\\..\\b', 'x/.', './x']) {
+      expect(() => pathSegment(value), value).toThrow(/path parameter/)
+    }
   })
 })
 
@@ -69,11 +71,24 @@ describe('scaffold.mjs — path parameters', () => {
       'const url = new URL(`https://api.example.com/v1/items/${pathSegment(input.itemId)}`)',
     )
 
-    // The spec's constraints reach the tool schema.
-    expect(tool).toContain('itemId: z.string().min(3).max(40).regex(new RegExp("^[a-z0-9-]+$")),')
-    expect(tool).toContain('q: z.string().max(100).optional(),')
-    // A pattern JavaScript cannot compile is left out rather than breaking the module.
+    // The spec's constraints reach the tool schema. Patterns use Unicode
+    // semantics (the `u` flag), as JSON Schema does, and lengths count
+    // characters, not UTF-16 code units.
+    expect(tool).toContain(
+      'itemId: z.string().regex(new RegExp("^[a-z0-9-]+$", "u"))' +
+        '.refine(s => [...s].length >= 3, "Must be at least 3 characters")' +
+        '.refine(s => [...s].length <= 40, "Must be at most 40 characters"),',
+    )
+    expect(tool).toContain(
+      'q: z.string().refine(s => [...s].length <= 100, "Must be at most 100 characters").optional(),',
+    )
+    expect(tool).toContain(
+      String.raw`city: z.string().regex(new RegExp("^\\p{L}+$", "u")).optional(),`,
+    )
+    // A pattern that doesn't compile with Unicode semantics is left out rather
+    // than emitted with a different meaning or breaking the module.
     expect(tool).toContain('tag: z.string().optional(),')
+    expect(tool).toContain('code: z.string().optional(),')
 
     // The generated URL expression keeps a hostile value inside /v1/items/.
     const urlExpr = tool.match(/const url = new URL\((`[^`]*`)\)/)?.[1]
@@ -82,11 +97,14 @@ describe('scaffold.mjs — path parameters', () => {
       input: Record<string, unknown>,
       segment: typeof pathSegment,
     ) => URL
-    const url = build({ itemId: '../../admin/secrets?include=keys' }, pathSegment)
-    expect(url.origin).toBe('https://api.example.com')
-    expect(url.pathname).toBe('/v1/items/..%2F..%2Fadmin%2Fsecrets%3Finclude%3Dkeys')
-    expect(url.search).toBe('')
+    expect(() => build({ itemId: '../../admin/secrets?include=keys' }, pathSegment)).toThrow(
+      /path parameter/,
+    )
     expect(() => build({ itemId: '..' }, pathSegment)).toThrow(/path parameter/)
+    const url = build({ itemId: 'team/item?x=1' }, pathSegment)
+    expect(url.origin).toBe('https://api.example.com')
+    expect(url.pathname).toBe('/v1/items/team%2Fitem%3Fx%3D1')
+    expect(url.search).toBe('')
   })
 })
 
