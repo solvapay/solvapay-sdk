@@ -5,7 +5,8 @@
  *   A: pay by bank through SolvaPay (proposed), approved → paid, credits given
  *   B: two bank transfers the books match → partially paid, then paid; the same
  *      transfer reported twice is recorded once, and with another amount refused
- *   C: pay by bank rejected → still open; then cancelled → no credits
+ *   C: pay by bank rejected → still open; a second Pay by bank reuses the
+ *      first attempt; cancelling withdraws it → no credits
  */
 import { createSolvaPayClient } from '@solvapay/server'
 import { config } from './config'
@@ -164,7 +165,19 @@ check(
   row(s, c).invoice.status === 'open' && row(s, c).invoice.payments.length === 0,
   `${c}: still open, nothing paid`,
 )
+// A second click on Pay by bank sends the payer back to the attempt they started.
+const first = await post<{ redirectUrl: string }>(`/invoices/${c}/pay-by-bank`)
+const again = await post<{ redirectUrl: string }>(`/invoices/${c}/pay-by-bank`)
+check(
+  first.redirectUrl === again.redirectUrl,
+  `${c}: a second Pay by bank reuses the waiting attempt`,
+)
 await post(`/invoices/${c}/cancel`)
+// The payer approves after the cancel: the bank payment was withdrawn, so nothing moves.
+const late = await post<{ status: string }>(new URL(first.redirectUrl).pathname, {
+  decision: 'approve',
+})
+check(late.status === 'cancelled', `${c}: cancelling withdrew the waiting bank payment`, late)
 s = await until(
   `${c} is cancelled`,
   s =>
@@ -179,6 +192,11 @@ const forged = await fetch(`${base}/webhooks/solvapay`, {
   body: JSON.stringify({ type: 'invoice.paid' }),
 })
 check(forged.status === 401, 'a webhook without a valid signature is refused', forged.status)
+
+// Reconcile may book open invoices earlier runs left on the account; every
+// paid invoice from this run already has its credits.
+const reconciled = await post<{ booked: number; credited: number }>('/reconcile')
+check(reconciled.credited === 0, 'reconcile finds no paid invoice without credits', reconciled)
 
 const end = await state()
 check(

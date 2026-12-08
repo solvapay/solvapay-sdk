@@ -8,7 +8,7 @@
  */
 import { randomBytes } from 'node:crypto'
 
-export type BankPaymentStatus = 'awaiting_payer' | 'settled' | 'rejected'
+export type BankPaymentStatus = 'awaiting_payer' | 'settled' | 'rejected' | 'cancelled'
 
 export type BankPayment = {
   id: string
@@ -46,6 +46,14 @@ export class StubBank {
     this.payments.set(payment.id, payment)
     this.listeners.set(payment.id, onOutcome)
     return { payment, authorizeUrl: `${this.publicUrl}/stub-bank/authorize/${payment.id}` }
+  }
+
+  /** Withdraws a payment the payer hasn't decided yet. Returns whether it was withdrawn. */
+  cancel(id: string): boolean {
+    const payment = this.payments.get(id)
+    if (payment?.status !== 'awaiting_payer') return false
+    payment.status = 'cancelled'
+    return true
   }
 
   get(id: string): BankPayment | undefined {

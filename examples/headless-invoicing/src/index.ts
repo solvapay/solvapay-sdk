@@ -19,9 +19,11 @@ const app = new MerchantApp(solvapay, books, bank, attempts)
 
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    let body = ''
-    req.on('data', chunk => (body += chunk))
-    req.on('end', () => resolve(body))
+    // Decode once at the end: a multi-byte character can be split across chunks,
+    // and the webhook signature is over the exact bytes.
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
     req.on('error', reject)
   })
 }
@@ -79,7 +81,7 @@ const server = http.createServer(async (req, res) => {
       return done(req, res, { ref })
     }
     if (req.method === 'POST' && path === '/reconcile') {
-      return done(req, res, { booked: await app.reconcile() })
+      return done(req, res, await app.reconcile())
     }
 
     const invoiceAction = path.match(/^\/invoices\/([^/]+)\/(pay-by-bank|transfer|cancel)$/)
@@ -107,7 +109,9 @@ const server = http.createServer(async (req, res) => {
       const decided = bank.decide(payment.id, decision === 'approve')
       app.note(
         'Bank',
-        `The payer ${decided.status === 'settled' ? 'approved' : 'rejected'} ${decided.id}`,
+        decided.status === 'cancelled'
+          ? `${decided.id} was withdrawn before the payer decided; nothing was paid`
+          : `The payer ${decided.status === 'settled' ? 'approved' : 'rejected'} ${decided.id}`,
       )
       return done(req, res, { status: decided.status }, decided.returnUrl)
     }

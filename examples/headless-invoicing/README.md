@@ -50,7 +50,11 @@ that itself, keyed by the invoice's `ref`.
   SolvaPay records a repeated report once, and refuses the same evidence with
   another amount (`invoice_payment_evidence_reused`).
 - **Webhooks arrive once.** SolvaPay doesn't retry a delivery. **Reconcile
-  missed webhooks** books any open invoice that has no number yet.
+  missed webhooks** books any open invoice that has no number yet, and gives
+  the credits for any paid invoice that didn't get them.
+- **One bank payment at a time.** A second **Pay by bank** on the same
+  invoice sends the payer back to the first, and cancelling the invoice
+  withdraws a bank payment the payer hasn't approved yet.
 - **Keys and ids never repeat.** A repeated idempotency key returns the first
   invoice, and SolvaPay refuses a books id that already belongs to another
   invoice (`invoice_external_ref_taken`).

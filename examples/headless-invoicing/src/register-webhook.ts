@@ -30,6 +30,15 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
   return (res.status === 204 ? undefined : await res.json()) as T
 }
 
+if (process.env.SOLVAPAY_WEBHOOK_SECRET?.trim()) {
+  // The app verifies with that secret, so replacing the endpoint would make
+  // every delivery fail. Clear the variable to let this script manage it.
+  console.log(
+    'SOLVAPAY_WEBHOOK_SECRET is set, so the endpoint it belongs to is kept. Unset it to register a new one.',
+  )
+  process.exit(0)
+}
+
 const listed = await api<Endpoint[] | { data: Endpoint[] }>('GET', '/v1/webhook_endpoints')
 const existing = (Array.isArray(listed) ? listed : listed.data).filter(e => e.url === url)
 

@@ -268,20 +268,46 @@ export class MerchantApp {
 
   async cancel(invoiceRef: string): Promise<void> {
     await this.solvapay.cancelInvoice!({ ref: invoiceRef })
-    this.note('Merchant app', `Cancelled ${invoiceRef}`)
+    // A payer still at their bank must not be able to pay a cancelled invoice.
+    const voided = this.attempts.cancelFor(invoiceRef)
+    this.note(
+      'Merchant app',
+      `Cancelled ${invoiceRef}${voided ? `, and ${voided} bank payment(s) waiting for the payer` : ''}`,
+    )
   }
 
   /**
-   * SolvaPay sends each webhook once, with no retry. A webhook the app
-   * missed would leave an invoice unbooked, so the app also looks for open
-   * invoices that have no number yet and books them.
+   * SolvaPay sends each webhook once, with no retry, and the app answers
+   * before it handles one. So a webhook that was missed, or whose handling
+   * failed, is made good here:
+   *
+   * - an open invoice with no number was never booked: book it;
+   * - a paid invoice whose credits weren't given: give them. The credits'
+   *   idempotency key is the invoice, so this never gives them twice.
    */
-  async reconcile(): Promise<number> {
-    const { invoices: open } = await this.solvapay.listInvoices!({ status: 'open', limit: 100 })
-    const unbooked = open.filter(i => i.origin === 'api' && !i.number)
+  async reconcile(): Promise<{ booked: number; credited: number }> {
+    const unbooked = (await this.listAll('open')).filter(i => i.origin === 'api' && !i.number)
     for (const invoice of unbooked) await this.bookInvoice(invoice)
-    this.note('Merchant app', `Reconciled: ${unbooked.length} open invoice(s) had no number`)
-    return unbooked.length
+    const owed = (await this.listAll('paid')).filter(
+      i => this.orders.get(i.ref)?.creditsGiven === false,
+    )
+    for (const invoice of owed) await this.giveCredits(invoice.ref)
+    this.note(
+      'Merchant app',
+      `Reconciled: booked ${unbooked.length} open invoice(s) with no number, gave credits for ${owed.length} paid invoice(s)`,
+    )
+    return { booked: unbooked.length, credited: owed.length }
+  }
+
+  /** Every invoice with this status, page by page. */
+  private async listAll(status: Invoice['status']): Promise<Invoice[]> {
+    const all: Invoice[] = []
+    for (let offset = 0; ; ) {
+      const page = await this.solvapay.listInvoices!({ status, limit: 100, offset })
+      all.push(...page.invoices)
+      offset += page.invoices.length
+      if (!page.invoices.length || offset >= page.total) return all
+    }
   }
 
   async state() {
