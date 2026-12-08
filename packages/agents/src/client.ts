@@ -1,6 +1,7 @@
 // SolvaPay's agent endpoints, called with the merchant's secret key: authorize
 // before a paid call, complete after it, and usage reports for reconciliation.
 // Everything between runs in SolvaPay (DEV-1126); this is transport and types.
+import { SolvaPayError } from '@solvapay/core'
 import { isRecord, requireBoolean, requireInteger, requireString } from './guards'
 
 /** Why SolvaPay refused a call; the sentence for the human comes with it. */
@@ -176,6 +177,22 @@ export interface SolvaPayAgentClient {
   reportUsage(body: UsageReport): Promise<UsageReportResponse>
 }
 
+/**
+ * A reference as one path segment: percent-encoded, and never `.`, `..` or
+ * empty, which the URL parser would read as "this level", "one level up" or a
+ * missing segment. The same check as the Python and Go SDKs.
+ */
+function pathSegment(ref: string): string {
+  const value = String(ref ?? '')
+  if (value === '' || value === '.' || value === '..') {
+    throw new SolvaPayError(
+      value === '' ? 'A path parameter is empty' : `A path parameter cannot be "${value}"`,
+      { code: 'invalid_argument' },
+    )
+  }
+  return encodeURIComponent(value)
+}
+
 export class AgentApiError extends Error {
   constructor(
     message: string,
@@ -262,7 +279,7 @@ export function createSolvaPayAgentClient(options: {
       ),
     complete: async (callRef, input) =>
       parseCompleteResponse(
-        await post<unknown>(`/v1/sdk/agent/calls/${encodeURIComponent(callRef)}/complete`, input),
+        await post<unknown>(`/v1/sdk/agent/calls/${pathSegment(callRef)}/complete`, input),
       ),
     reportUsage: async body =>
       parseUsageReportResponse(await post<unknown>('/v1/sdk/agent/usage-reports', body)),

@@ -94,4 +94,36 @@ describe('createSolvaPayAgentClient', () => {
       'https://api.solvapay.test/v1/sdk/agent/calls/call_A/complete',
     ])
   })
+
+  it('refuses a call ref of ".", ".." or empty before sending, and encodes the rest', async () => {
+    const seen: string[] = []
+    const client = createSolvaPayAgentClient({
+      apiBaseUrl: 'https://api.solvapay.test',
+      secretKey: 'sk_sandbox_x',
+      fetchImpl: (async (url: string) => {
+        seen.push(url)
+        return new Response(
+          JSON.stringify({
+            callRef: 'x',
+            settled: true,
+            source: 'reported',
+            amount: { amount: '0', currency: 'USD' },
+            duplicate: false,
+          }),
+        )
+      }) as typeof fetch,
+    })
+    const input = { status: 200, cost: null }
+    for (const ref of ['.', '..', '']) {
+      await expect(client.complete(ref, input)).rejects.toMatchObject({
+        name: 'SolvaPayError',
+        code: 'invalid_argument',
+      })
+    }
+    expect(seen).toEqual([])
+    await client.complete('../keys?x=1', input)
+    expect(seen).toEqual([
+      'https://api.solvapay.test/v1/sdk/agent/calls/..%2Fkeys%3Fx%3D1/complete',
+    ])
+  })
 })

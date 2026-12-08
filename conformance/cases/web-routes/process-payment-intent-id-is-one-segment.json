@@ -1,0 +1,81 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "web-routes",
+  "case": "process-payment-intent-id-is-one-segment",
+  "description": "A payment intent ID from the browser is percent-encoded into one path segment, so it can't reach another API endpoint.",
+  "input": {
+    "fn": "webRoute",
+    "args": {
+      "method": "POST",
+      "path": "/api/process-payment",
+      "user": {
+        "id": "user_pp_seg",
+        "email": "user_pp_seg@example.com",
+        "name": "Ada Lovelace"
+      },
+      "body": {
+        "paymentIntentId": "../customers/cus_other?x=1",
+        "productRef": "prd_conform1",
+        "planRef": "pln_conform1"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_conform1",
+            "name": "Ada Lovelace",
+            "email": "user_pp_seg@example.com",
+            "externalRef": "user_pp_seg"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/payment-intents/..%2Fcustomers%2Fcus_other%3Fx%3D1/process",
+          "body": {
+            "type": "recurring",
+            "status": "succeeded",
+            "purchase": {
+              "reference": "pur_new",
+              "status": "active",
+              "productRef": "prd_conform1",
+              "planRef": "pln_conform1"
+            }
+          }
+        }
+      ]
+    },
+    "clock": "2026-11-14T12:00:00Z"
+  },
+  "expect": {
+    "result": {
+      "status": 200,
+      "body": {
+        "type": "recurring",
+        "status": "succeeded",
+        "purchase": {
+          "reference": "pur_new",
+          "status": "active",
+          "productRef": "prd_conform1",
+          "planRef": "pln_conform1"
+        }
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "query": "externalRef=user_pp_seg"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/payment-intents/..%2Fcustomers%2Fcus_other%3Fx%3D1/process",
+          "body": {
+            "productRef": "prd_conform1",
+            "customerRef": "cus_conform1",
+            "planRef": "pln_conform1"
+          }
+        }
+      ]
+    }
+  }
+}
