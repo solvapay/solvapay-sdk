@@ -1,0 +1,20 @@
+{
+  "name": "@example/headless-invoicing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "register-webhook": "tsx src/register-webhook.ts",
+    "dev": "tsx src/index.ts",
+    "e2e": "tsx src/e2e.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@solvapay/server": "workspace:*",
+    "dotenv": "^17.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.2",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
