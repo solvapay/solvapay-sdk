@@ -4,7 +4,7 @@
  *
  *   A: pay by bank through SolvaPay (proposed), approved → paid, credits given
  *   B: two bank transfers the books match → partially paid, then paid; the same
- *      transfer reported twice is refused
+ *      transfer reported twice is recorded once, and with another amount refused
  *   C: pay by bank rejected → still open; then cancelled → no credits
  */
 import { createSolvaPayClient } from '@solvapay/server'
