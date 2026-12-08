@@ -56,10 +56,19 @@ async function until(what: string, test: (s: State) => boolean, ms = 15_000): Pr
 
 type BankPayment = { status: string; returnUrl: string }
 type Attempt = { ref: string; status: string; paymentRef?: string; failureCode?: string }
+type PaymentPage = { status: string; continueUrl?: string; returnUrl: string }
+
+/** What SolvaPay's payment page shows, read through the API the page uses. */
+async function paymentPage(redirectUrl: string): Promise<PaymentPage> {
+  const token = new URL(redirectUrl).pathname.split('/').pop()!
+  const res = await fetch(`${config.apiBaseUrl}/v1/invoice-payments/${token}`)
+  if (!res.ok) throw new Error(`Payment page: ${res.status} ${await res.text()}`)
+  return (await res.json()) as PaymentPage
+}
 
 /** The payer approves or rejects on SolvaPay's sandbox bank page. */
-async function decideAtBank(redirectUrl: string, decision: 'approve' | 'reject') {
-  const id = new URL(redirectUrl).pathname.split('/').pop()!
+async function decideAtBank(bankUrl: string, decision: 'approve' | 'reject') {
+  const id = new URL(bankUrl).pathname.split('/').pop()!
   const res = await fetch(`${config.apiBaseUrl}/v1/sandbox-bank/payments/${id}/decision`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -69,20 +78,37 @@ async function decideAtBank(redirectUrl: string, decision: 'approve' | 'reject')
   return (await res.json()) as BankPayment
 }
 
-/** The browser follows the bank back to the merchant, which reads the attempt. */
-async function comeBack(bank: BankPayment): Promise<Attempt> {
-  const res = await fetch(bank.returnUrl, { headers: { Accept: 'application/json' } })
+/** From SolvaPay's payment page the browser goes back to the merchant, which reads the attempt. */
+async function comeBack(page: PaymentPage): Promise<Attempt> {
+  const res = await fetch(page.returnUrl, { headers: { Accept: 'application/json' } })
   return ((await res.json()) as { attempt: Attempt }).attempt
 }
 
+/**
+ * The payer's way through: SolvaPay's payment page, on to the bank, a decision
+ * there, and back to the payment page, then to the merchant.
+ */
 async function payByBank(ref: string, decision: 'approve' | 'reject') {
   const { redirectUrl } = await post<{ redirectUrl: string }>(`/invoices/${ref}/pay-by-bank`)
   check(
-    /\/pay\/sandbox-bank\/sbp_/.test(redirectUrl),
-    `${ref}: the payer is sent to SolvaPay's sandbox bank`,
+    /\/pay\/invoice\/ipt_/.test(redirectUrl),
+    `${ref}: the payer is sent to SolvaPay's payment page for the invoice`,
     redirectUrl,
   )
-  return comeBack(await decideAtBank(redirectUrl, decision))
+  const before = await paymentPage(redirectUrl)
+  check(
+    before.status === 'awaiting_payer' &&
+      /\/pay\/sandbox-bank\/sbp_/.test(before.continueUrl ?? ''),
+    `${ref}: the payment page sends them on to SolvaPay's sandbox bank`,
+    before,
+  )
+  const bank = await decideAtBank(before.continueUrl!, decision)
+  check(
+    bank.returnUrl === redirectUrl,
+    `${ref}: the bank sends them back to the payment page`,
+    bank.returnUrl,
+  )
+  return { redirectUrl, bank, attempt: await comeBack(await paymentPage(redirectUrl)) }
 }
 
 const start = await state()
@@ -107,16 +133,35 @@ check(
   `${a}: SolvaPay sent invoice.issued`,
 )
 
-const returnedA = await payByBank(a, 'approve')
+const paidByBank = await payByBank(a, 'approve')
+const returnedA = paidByBank.attempt
 check(
-  returnedA.status === 'succeeded' && Boolean(returnedA.paymentRef),
-  `${a}: back from the bank, the attempt says paid`,
+  paidByBank.bank.status === 'processing' && returnedA.status === 'processing',
+  `${a}: back from the bank, the payment is on its way, not paid yet`,
   returnedA,
+)
+s = await state()
+check(
+  row(s, a).invoice.status === 'open' && !row(s, a).order.creditsGiven,
+  `${a}: no credits while the money is on its way`,
+)
+check(
+  row(s, a).bankPayment === 'processing',
+  `${a}: the account page says the bank payment is on its way`,
+)
+const againA = await post<{ redirectUrl: string }>(`/invoices/${a}/pay-by-bank`)
+check(
+  againA.redirectUrl === paidByBank.redirectUrl,
+  `${a}: Pay by bank again returns the payment on its way, not a second one`,
 )
 s = await until(
   `${a} is paid and its credits given`,
   s => row(s, a)?.invoice.status === 'paid' && row(s, a).order.creditsGiven,
+  30_000,
 )
+const pageA = await paymentPage(paidByBank.redirectUrl)
+check(pageA.status === 'succeeded', `${a}: the payment page shows the invoice paid`, pageA)
+const settledA = await comeBack(pageA)
 const paidA = row(s, a).invoice.payments[0]
 check(
   paidA?.method === 'bank_payment' && paidA.amount === 125_000,
@@ -126,7 +171,7 @@ check(
 check(
   paidA?.source === 'solvapay' &&
     paidA.evidence?.ref === returnedA.ref &&
-    paidA.ref === returnedA.paymentRef,
+    paidA.ref === settledA.paymentRef,
   `${a}: SolvaPay recorded it itself (source solvapay, the attempt as evidence)`,
   paidA,
 )
@@ -194,7 +239,7 @@ check(
 // C: a rejected bank payment, then a cancel
 const { ref: c } = await post<{ ref: string }>('/buy', { kronor: 2500 })
 await until(`${c} has its number`, s => Boolean(row(s, c)?.invoice.number))
-const rejected = await payByBank(c, 'reject')
+const { attempt: rejected } = await payByBank(c, 'reject')
 check(
   rejected.status === 'failed' && rejected.failureCode === 'payer_rejected',
   `${c}: back from the bank, the attempt says rejected`,
@@ -212,9 +257,12 @@ check(
   first.redirectUrl === again.redirectUrl,
   `${c}: a second Pay by bank reuses the waiting attempt`,
 )
+// The payer is already at their bank when the merchant cancels the invoice.
+const { continueUrl: bankC } = await paymentPage(first.redirectUrl)
 await post(`/invoices/${c}/cancel`)
-// The payer approves after the cancel: SolvaPay withdraws the attempt, so nothing moves.
-const late = await comeBack(await decideAtBank(first.redirectUrl, 'approve'))
+// They approve after the cancel: SolvaPay withdraws the attempt, so nothing moves.
+await decideAtBank(bankC!, 'approve')
+const late = await comeBack(await paymentPage(first.redirectUrl))
 check(
   late.status === 'cancelled' && late.failureCode === 'invoice_not_payable',
   `${c}: the bank refuses to pay a cancelled invoice`,
