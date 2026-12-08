@@ -464,6 +464,24 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
       return call('Cancel invoice', 'POST', `/v1/sdk/invoices/${segment(ref)}/cancel`, { merchant })
     },
 
+    // POST: /v1/sdk/invoices/{ref}/attempts
+    async createInvoiceAttempt({ ref, merchant, ...attempt }) {
+      return call('Create invoice attempt', 'POST', `/v1/sdk/invoices/${segment(ref)}/attempts`, {
+        merchant,
+        body: attempt,
+      })
+    },
+
+    // GET: /v1/sdk/invoices/{ref}/attempts/{attemptRef}
+    async getInvoiceAttempt({ ref, attemptRef, merchant }) {
+      return call(
+        'Get invoice attempt',
+        'GET',
+        `/v1/sdk/invoices/${segment(ref)}/attempts/${segment(attemptRef)}`,
+        { merchant },
+      )
+    },
+
     // GET: /v1/sdk/platform-config
     async getPlatformConfig() {
       const url = `${base}/v1/sdk/platform-config`

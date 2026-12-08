@@ -1010,6 +1010,21 @@ func (e CreateCustomerRequestTelephone1) Valid() bool {
 	}
 }
 
+// Defines values for CreateInvoiceAttemptDtoMethod.
+const (
+	CreateInvoiceAttemptDtoMethodBankPayment CreateInvoiceAttemptDtoMethod = "bank_payment"
+)
+
+// Valid indicates whether the value is a known member of the CreateInvoiceAttemptDtoMethod enum.
+func (e CreateInvoiceAttemptDtoMethod) Valid() bool {
+	switch e {
+	case CreateInvoiceAttemptDtoMethodBankPayment:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateManagedMerchantDtoBusinessType.
 const (
 	CreateManagedMerchantDtoBusinessTypeCompany    CreateManagedMerchantDtoBusinessType = "company"
@@ -2288,6 +2303,54 @@ func (e RecordInvoicePaymentDtoMethod) Valid() bool {
 	case RecordInvoicePaymentDtoMethodMobileWallet:
 		return true
 	case RecordInvoicePaymentDtoMethodOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkInvoiceAttemptMethod.
+const (
+	SdkInvoiceAttemptMethodBankPayment SdkInvoiceAttemptMethod = "bank_payment"
+)
+
+// Valid indicates whether the value is a known member of the SdkInvoiceAttemptMethod enum.
+func (e SdkInvoiceAttemptMethod) Valid() bool {
+	switch e {
+	case SdkInvoiceAttemptMethodBankPayment:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SdkInvoiceAttemptStatus.
+const (
+	SdkInvoiceAttemptStatusAwaitingPayer SdkInvoiceAttemptStatus = "awaiting_payer"
+	SdkInvoiceAttemptStatusCancelled     SdkInvoiceAttemptStatus = "cancelled"
+	SdkInvoiceAttemptStatusExpired       SdkInvoiceAttemptStatus = "expired"
+	SdkInvoiceAttemptStatusFailed        SdkInvoiceAttemptStatus = "failed"
+	SdkInvoiceAttemptStatusNeedsReview   SdkInvoiceAttemptStatus = "needs_review"
+	SdkInvoiceAttemptStatusProcessing    SdkInvoiceAttemptStatus = "processing"
+	SdkInvoiceAttemptStatusSucceeded     SdkInvoiceAttemptStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the SdkInvoiceAttemptStatus enum.
+func (e SdkInvoiceAttemptStatus) Valid() bool {
+	switch e {
+	case SdkInvoiceAttemptStatusAwaitingPayer:
+		return true
+	case SdkInvoiceAttemptStatusCancelled:
+		return true
+	case SdkInvoiceAttemptStatusExpired:
+		return true
+	case SdkInvoiceAttemptStatusFailed:
+		return true
+	case SdkInvoiceAttemptStatusNeedsReview:
+		return true
+	case SdkInvoiceAttemptStatusProcessing:
+		return true
+	case SdkInvoiceAttemptStatusSucceeded:
 		return true
 	default:
 		return false
@@ -4367,6 +4430,15 @@ type CreateCustomerSessionResponse struct {
 	SessionId string `json:"sessionId"`
 }
 
+// CreateInvoiceAttemptDto defines model for CreateInvoiceAttemptDto.
+type CreateInvoiceAttemptDto struct {
+	Method    CreateInvoiceAttemptDtoMethod `json:"method"`
+	ReturnUrl string                        `json:"returnUrl"`
+}
+
+// CreateInvoiceAttemptDtoMethod defines model for CreateInvoiceAttemptDto.Method.
+type CreateInvoiceAttemptDtoMethod string
+
 // CreateManagedMerchantDto defines model for CreateManagedMerchantDto.
 type CreateManagedMerchantDto struct {
 	BusinessType *CreateManagedMerchantDtoBusinessType `json:"businessType,omitempty"`
@@ -5688,6 +5760,56 @@ type SdkInvoiceAddress struct {
 	PostalCode string  `json:"postalCode"`
 	Region     *string `json:"region,omitempty"`
 }
+
+// SdkInvoiceAttempt defines model for SdkInvoiceAttempt.
+type SdkInvoiceAttempt struct {
+	// Amount What remained to pay when it started, in minor units
+	//
+	// Example: 125000
+	Amount    float32 `json:"amount"`
+	CreatedAt string  `json:"createdAt"`
+
+	// Currency Example: SEK
+	Currency string `json:"currency"`
+
+	// ExpiresAt When a waiting attempt expires
+	ExpiresAt string `json:"expiresAt"`
+
+	// FailureCode Example: payer_rejected
+	FailureCode    *string `json:"failureCode,omitempty"`
+	FailureMessage *string `json:"failureMessage,omitempty"`
+
+	// InvoiceRef Example: inv_A1B2C3D4
+	InvoiceRef string `json:"invoiceRef"`
+
+	// Method Example: bank_payment
+	Method SdkInvoiceAttemptMethod `json:"method"`
+
+	// PaymentRef The payment recorded on the invoice
+	//
+	// Example: pay_A1B2C3D4
+	PaymentRef *string `json:"paymentRef,omitempty"`
+
+	// RedirectUrl Where to send the payer to approve the payment. Present while `awaiting_payer`.
+	RedirectUrl *string `json:"redirectUrl,omitempty"`
+
+	// Ref Example: att_A1B2C3D4
+	Ref       string `json:"ref"`
+	ReturnUrl string `json:"returnUrl"`
+
+	// SettledAt When the bank-payment provider said the money moved
+	SettledAt *string `json:"settledAt,omitempty"`
+
+	// Status `awaiting_payer` until the payer decides at their bank. `succeeded`: the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+	Status    SdkInvoiceAttemptStatus `json:"status"`
+	UpdatedAt string                  `json:"updatedAt"`
+}
+
+// SdkInvoiceAttemptMethod Example: bank_payment
+type SdkInvoiceAttemptMethod string
+
+// SdkInvoiceAttemptStatus `awaiting_payer` until the payer decides at their bank. `succeeded`: the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+type SdkInvoiceAttemptStatus string
 
 // SdkInvoiceLine defines model for SdkInvoiceLine.
 type SdkInvoiceLine struct {
@@ -7238,6 +7360,18 @@ type GetInvoiceParams struct {
 	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
 }
 
+// CreateInvoiceAttemptParams defines parameters for CreateInvoiceAttempt.
+type CreateInvoiceAttemptParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+}
+
+// GetInvoiceAttemptParams defines parameters for GetInvoiceAttempt.
+type GetInvoiceAttemptParams struct {
+	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
+	XSolvaPayMerchant *string `json:"X-SolvaPay-Merchant,omitempty"`
+}
+
 // CancelInvoiceParams defines parameters for CancelInvoice.
 type CancelInvoiceParams struct {
 	// XSolvaPayMerchant Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.
@@ -7395,6 +7529,9 @@ type CustomerSdkControllerGrantCreditsJSONRequestBody = GrantCustomerCreditsRequ
 
 // CreateInvoiceJSONRequestBody defines body for CreateInvoice for application/json ContentType.
 type CreateInvoiceJSONRequestBody = UpsertInvoiceDto
+
+// CreateInvoiceAttemptJSONRequestBody defines body for CreateInvoiceAttempt for application/json ContentType.
+type CreateInvoiceAttemptJSONRequestBody = CreateInvoiceAttemptDto
 
 // MarkInvoiceIssuedJSONRequestBody defines body for MarkInvoiceIssued for application/json ContentType.
 type MarkInvoiceIssuedJSONRequestBody = IssueInvoiceDto

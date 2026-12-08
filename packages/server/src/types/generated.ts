@@ -264,6 +264,46 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/sdk/invoices/{ref}/attempts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Start a bank payment on an invoice
+     * @description Starts a payment SolvaPay takes itself for what remains on the invoice. With `method: 'bank_payment'` the payer approves a transfer from their bank to the invoice's payee account: send them to `redirectUrl`, and they come back to `returnUrl` once they have decided. When the money has moved SolvaPay records the payment (`source: 'solvapay'`, the attempt's `ref` as evidence) and sends `invoice.paid` or `invoice.partially_paid`. An invoice has one attempt waiting for the payer at a time: starting again returns that one while it can still be used. Read the attempt, or wait for the webhook, rather than trusting the return alone. Bank payments are available in sandbox only for now.
+     */
+    post: operations['createInvoiceAttempt']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/attempts/{attemptRef}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get a payment attempt on an invoice
+     * @description Returns the attempt and how it ended, for example after the payer comes back.
+     */
+    get: operations['getInvoiceAttempt']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/sdk/invoices/{ref}/cancel': {
     parameters: {
       query?: never
@@ -1593,6 +1633,11 @@ export interface components {
        */
       sessionId: string
     }
+    CreateInvoiceAttemptDto: {
+      /** @enum {string} */
+      method: 'bank_payment'
+      returnUrl: string
+    }
     CreateManagedMerchantDto: {
       /**
        * @default company
@@ -2534,6 +2579,53 @@ export interface components {
       line2?: string
       postalCode: string
       region?: string
+    }
+    SdkInvoiceAttempt: {
+      /**
+       * What remained to pay when it started, in minor units
+       * @example 125000
+       */
+      amount: number
+      createdAt: string
+      /** @example SEK */
+      currency: string
+      /** @description When a waiting attempt expires */
+      expiresAt: string
+      /** @example payer_rejected */
+      failureCode?: string
+      failureMessage?: string
+      /** @example inv_A1B2C3D4 */
+      invoiceRef: string
+      /**
+       * @example bank_payment
+       * @enum {string}
+       */
+      method: 'bank_payment'
+      /**
+       * The payment recorded on the invoice
+       * @example pay_A1B2C3D4
+       */
+      paymentRef?: string
+      /** @description Where to send the payer to approve the payment. Present while `awaiting_payer`. */
+      redirectUrl?: string
+      /** @example att_A1B2C3D4 */
+      ref: string
+      returnUrl: string
+      /** @description When the bank-payment provider said the money moved */
+      settledAt?: string
+      /**
+       * `awaiting_payer` until the payer decides at their bank. `succeeded`: the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+       * @enum {string}
+       */
+      status:
+        | 'awaiting_payer'
+        | 'processing'
+        | 'succeeded'
+        | 'failed'
+        | 'expired'
+        | 'cancelled'
+        | 'needs_review'
+      updatedAt: string
     }
     SdkInvoiceLine: {
       description: string
@@ -4844,6 +4936,143 @@ export interface operations {
         }
       }
       /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  createInvoiceAttempt: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+      }
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateInvoiceAttemptDto']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceAttempt']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The invoice is paid or cancelled, has no payee account, or bank payments are not available in this environment */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  getInvoiceAttempt: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
+        'X-SolvaPay-Merchant'?: string
+      }
+      path: {
+        /** @description Invoice reference */
+        ref: string
+        /** @description Attempt reference */
+        attemptRef: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceAttempt']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice or attempt not found */
       404: {
         headers: {
           [name: string]: unknown

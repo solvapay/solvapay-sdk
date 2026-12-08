@@ -215,6 +215,12 @@ export type RecordInvoicePaymentResult = components['schemas']['SdkInvoicePaymen
 /** The body of `markInvoiceIssued`: the number and id the books gave the invoice. */
 export type MarkInvoiceIssuedRequest = components['schemas']['IssueInvoiceDto']
 
+/** A payment SolvaPay takes on an invoice, such as a bank payment the payer approves. */
+export type SdkInvoiceAttempt = components['schemas']['SdkInvoiceAttempt']
+
+/** The body of `createInvoiceAttempt`. */
+export type CreateInvoiceAttemptRequest = components['schemas']['CreateInvoiceAttemptDto']
+
 /**
  * A merchant you manage: an ordinary SolvaPay merchant that you created for a
  * business you serve, and act for with your own key until the business claims it.
@@ -441,6 +447,24 @@ export interface SolvaPayClient {
    * is a no-op; a paid invoice is refused with a 409 `invoice_paid`.
    */
   cancelInvoice?(params: { ref: string } & ActingFor): Promise<SdkInvoice>
+
+  /**
+   * POST /v1/sdk/invoices/{ref}/attempts: starts a bank payment for what remains
+   * on the invoice. Send the payer to `redirectUrl`; they come back to `returnUrl`
+   * once they have decided. Starting again returns the attempt still waiting for
+   * the payer. Sandbox only for now; live answers 409 `bank_payment_unavailable`.
+   */
+  createInvoiceAttempt?(
+    params: CreateInvoiceAttemptRequest & { ref: string } & ActingFor,
+  ): Promise<SdkInvoiceAttempt>
+
+  /**
+   * GET /v1/sdk/invoices/{ref}/attempts/{attemptRef}: one attempt and how it
+   * ended. Read it when the payer comes back rather than trusting the return.
+   */
+  getInvoiceAttempt?(
+    params: { ref: string; attemptRef: string } & ActingFor,
+  ): Promise<SdkInvoiceAttempt>
 
   /**
    * SDK-facing platform config (GET /v1/sdk/platform-config).

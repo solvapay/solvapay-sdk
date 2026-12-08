@@ -197,6 +197,8 @@ export type {
   RecordInvoicePaymentRequest,
   RecordInvoicePaymentResult,
   MarkInvoiceIssuedRequest,
+  SdkInvoiceAttempt,
+  CreateInvoiceAttemptRequest,
   SdkManagedMerchant,
   SdkManagedMerchantList,
   CreateManagedMerchantRequest,
