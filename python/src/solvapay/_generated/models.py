@@ -846,6 +846,15 @@ class CreateCustomerSessionResponse(BaseModel):
     """
 
 
+class CreateInvoiceAttemptDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    method: Literal["bank_payment"] | str
+    return_url: Annotated[str, Field(alias="returnUrl")]
+
+
 class CreateManagedMerchantDto(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -2025,6 +2034,59 @@ class SdkInvoiceAddress(BaseModel):
     line2: str | None = None
     postal_code: Annotated[str, Field(alias="postalCode")]
     region: str | None = None
+
+
+class SdkInvoiceAttempt(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    amount: Annotated[int | float, Field(examples=[125000])]
+    """
+    What remained to pay when it started, in minor units
+    """
+    created_at: Annotated[str, Field(alias="createdAt")]
+    currency: Annotated[str, Field(examples=["SEK"])]
+    expires_at: Annotated[str, Field(alias="expiresAt")]
+    """
+    When a waiting attempt expires
+    """
+    failure_code: Annotated[str | None, Field(alias="failureCode", examples=["payer_rejected"])] = (
+        None
+    )
+    failure_message: Annotated[str | None, Field(alias="failureMessage")] = None
+    invoice_ref: Annotated[str, Field(alias="invoiceRef", examples=["inv_A1B2C3D4"])]
+    method: Annotated[Literal["bank_payment"] | str, Field(examples=["bank_payment"])]
+    payment_ref: Annotated[str | None, Field(alias="paymentRef", examples=["pay_A1B2C3D4"])] = None
+    """
+    The payment recorded on the invoice
+    """
+    redirect_url: Annotated[str | None, Field(alias="redirectUrl")] = None
+    """
+    Where to send the payer to approve the payment. Present while `awaiting_payer`.
+    """
+    ref: Annotated[str, Field(examples=["att_A1B2C3D4"])]
+    return_url: Annotated[str, Field(alias="returnUrl")]
+    settled_at: Annotated[str | None, Field(alias="settledAt")] = None
+    """
+    When the bank-payment provider said the money moved
+    """
+    status: (
+        Literal[
+            "awaiting_payer",
+            "processing",
+            "succeeded",
+            "failed",
+            "expired",
+            "cancelled",
+            "needs_review",
+        ]
+        | str
+    )
+    """
+    `awaiting_payer` until the payer decides at their bank. `succeeded`: the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+    """
+    updated_at: Annotated[str, Field(alias="updatedAt")]
 
 
 class SdkInvoiceLine(BaseModel):
