@@ -37,9 +37,15 @@ USER_AGENT = f"solvapay-python/{_VERSION}"
 
 
 def path_segment(value: str) -> str:
-    """A path parameter, percent-encoded so a reference can never change the path."""
+    """A path parameter, percent-encoded so a reference can never change the path.
+
+    ``.`` and ``..`` are refused too: ``quote`` leaves dots alone, and httpx
+    resolves those segments as "this level" and "one level up".
+    """
     if not value:
         raise SolvaPayError("A path parameter is empty", code="invalid_argument")
+    if value in (".", ".."):
+        raise SolvaPayError(f'A path parameter cannot be "{value}"', code="invalid_argument")
     return quote(value, safe="")
 
 

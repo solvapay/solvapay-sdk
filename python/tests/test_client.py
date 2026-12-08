@@ -47,6 +47,19 @@ async def test_an_empty_path_parameter_fails() -> None:
     assert caught.value.code == "invalid_argument"
 
 
+@pytest.mark.parametrize("ref", [".", ".."])
+@respx.mock(assert_all_mocked=True)
+async def test_a_dot_path_parameter_fails_before_sending(ref: str) -> None:
+    # httpx resolves "." and ".." as path steps: deleting the plan ".." used to
+    # send DELETE /v1/sdk/products/prd_1 and delete the product.
+    async with client() as api:
+        with pytest.raises(SolvaPayError) as caught:
+            await api.delete_plan(product_ref="prd_1", plan_ref=ref)
+    assert caught.value.code == "invalid_argument"
+    assert str(caught.value) == f'A path parameter cannot be "{ref}"'
+    assert not respx.calls
+
+
 @respx.mock
 async def test_body_uses_wire_names_and_keeps_explicit_nulls() -> None:
     route = respx.post(f"{BASE}/v1/sdk/agent/calls/call_1/complete").respond(
