@@ -47,7 +47,25 @@ async def test_an_empty_path_parameter_fails() -> None:
     assert caught.value.code == "invalid_argument"
 
 
-@pytest.mark.parametrize("ref", [".", "..", "../keys", "a/../b", "a\\..\\b", "x/."])
+@pytest.mark.parametrize(
+    "ref",
+    [
+        ".",
+        "..",
+        "../keys",
+        "a/../b",
+        "a\\..\\b",
+        "x/.",
+        # An upstream that decodes the path once reads these as "." or "..".
+        "%2e",
+        "%2e%2e",
+        "%2E%2e/keys",
+        ".%2e",
+        "..;x",
+        ".\t.",
+        "a/%2e\n%2e/b",
+    ],
+)
 @respx.mock(assert_all_mocked=True)
 async def test_a_dot_piece_in_a_path_parameter_fails_before_sending(ref: str) -> None:
     # httpx resolves "." and ".." as path steps: deleting the plan ".." used to
