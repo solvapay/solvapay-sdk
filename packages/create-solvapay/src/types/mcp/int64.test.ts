@@ -111,7 +111,7 @@ describe('scaffold.mjs — end-to-end int64', () => {
     expect(getWidget).toContain("import { int64 } from '../lib/int64'")
     expect(getWidget).toContain('widgetId: int64.describe("Widget ID"),')
     expect(getWidget).toContain('revision: z.number().int().optional(),')
-    expect(getWidget).toContain("import { upstreamFetchJson } from '../lib/upstreamFetch'")
+    expect(getWidget).toContain("import { upstreamFetchJson, pathSegment } from '../lib/upstreamFetch'")
 
     const createWidget = await readFile(path.join(target, 'src', 'tools', 'createWidget.ts'), 'utf8')
     expect(createWidget).toContain("import { upstreamFetchJson, stringifyLossless } from '../lib/upstreamFetch'")
@@ -123,7 +123,7 @@ describe('scaffold.mjs — end-to-end int64', () => {
     // No integer body properties → plain JSON.stringify, no extra import.
     const setLabel = await readFile(path.join(target, 'src', 'tools', 'setWidgetLabel.ts'), 'utf8')
     expect(setLabel).toContain('body: JSON.stringify(input.body ?? {}),')
-    expect(setLabel).toContain("import { upstreamFetchJson } from '../lib/upstreamFetch'")
+    expect(setLabel).toContain("import { upstreamFetchJson, pathSegment } from '../lib/upstreamFetch'")
     expect(setLabel).toContain("import { int64 } from '../lib/int64'")
 
     const int64Lib = await readFile(path.join(target, 'src', 'lib', 'int64.ts'), 'utf8')
