@@ -107,11 +107,24 @@ func PathSegment(value string) (string, error) {
 		return "", newError("invalid_argument", "A path parameter is empty")
 	}
 	for _, piece := range strings.FieldsFunc(value, func(r rune) bool { return r == '/' || r == '\\' }) {
-		if piece == "." || piece == ".." {
+		if isDotPiece(piece) {
 			return "", newError("invalid_argument", `A path parameter cannot contain "`+piece+`" as a path step`)
 		}
 	}
 	return encodeURIComponent(value), nil
+}
+
+// isDotPiece reports whether a piece reads as "." or ".." to a URL parser,
+// plainly or after one decode: written with %2e, with tabs or newlines
+// inside (the URL parser drops them), or followed by ";" ("..;", which some
+// servers also read as "..").
+func isDotPiece(piece string) bool {
+	plain := strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(piece)
+	plain = strings.ReplaceAll(strings.ReplaceAll(plain, "%2e", "."), "%2E", ".")
+	if i := strings.IndexByte(plain, ';'); i >= 0 {
+		plain = plain[:i]
+	}
+	return plain == "." || plain == ".."
 }
 
 // encodeURIComponent percent-encodes every byte except A-Z a-z 0-9 and

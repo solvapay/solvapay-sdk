@@ -14,7 +14,11 @@ func TestPathSegment(t *testing.T) {
 	if err != nil || got != "v1.2..3%2Fcustomers%2Fcus_1%3Fx%3D1%23y%20%C3%A9%24%26%2B%2C%3A%3B%40!*'()~" {
 		t.Fatalf("PathSegment encoded = %q, %v", got, err)
 	}
-	for _, ref := range []string{"", ".", "..", "../keys", "a/../b", `a\..\b`, "x/."} {
+	for _, ref := range []string{
+		"", ".", "..", "../keys", "a/../b", `a\..\b`, "x/.",
+		// An upstream that decodes the path once reads these as "." or "..".
+		"%2e", "%2e%2e", "%2E%2e/keys", ".%2e", "..;x", ".\t.", "a/%2e\n%2e/b",
+	} {
 		_, err := PathSegment(ref)
 		var e *Error
 		if !errors.As(err, &e) || e.Code != "invalid_argument" {
