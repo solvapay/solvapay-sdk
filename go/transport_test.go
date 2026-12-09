@@ -18,6 +18,8 @@ func TestPathSegment(t *testing.T) {
 		"", ".", "..", "../keys", "a/../b", `a\..\b`, "x/.",
 		// An upstream that decodes the path once reads these as "." or "..".
 		"%2e", "%2e%2e", "%2E%2e/keys", ".%2e", "..;x", ".\t.", "a/%2e\n%2e/b",
+		// After one decode, "?" and "#" end the path, leaving ".." as a step.
+		"..?x", "..#x", "%2e%2e?x=1",
 	} {
 		_, err := PathSegment(ref)
 		var e *Error

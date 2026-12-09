@@ -114,7 +114,19 @@ describe('createSolvaPayAgentClient', () => {
       }) as typeof fetch,
     })
     const input = { status: 200, cost: null }
-    for (const ref of ['.', '..', '', '../keys', 'a/../b', '%2e%2e', '%2E./keys', '..;x', '.\t.']) {
+    for (const ref of [
+      '.',
+      '..',
+      '',
+      '../keys',
+      'a/../b',
+      '%2e%2e',
+      '%2E./keys',
+      '..;x',
+      '.\t.',
+      '..?x',
+      '..#x',
+    ]) {
       await expect(client.complete(ref, input)).rejects.toMatchObject({
         name: 'SolvaPayError',
         code: 'invalid_argument',

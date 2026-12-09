@@ -117,11 +117,11 @@ func PathSegment(value string) (string, error) {
 // isDotPiece reports whether a piece reads as "." or ".." to a URL parser,
 // plainly or after one decode: written with %2e, with tabs or newlines
 // inside (the URL parser drops them), or followed by ";" ("..;", which some
-// servers also read as "..").
+// servers also read as ".."), "?" or "#", which end the path once decoded.
 func isDotPiece(piece string) bool {
 	plain := strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(piece)
 	plain = strings.ReplaceAll(strings.ReplaceAll(plain, "%2e", "."), "%2E", ".")
-	if i := strings.IndexByte(plain, ';'); i >= 0 {
+	if i := strings.IndexAny(plain, ";?#"); i >= 0 {
 		plain = plain[:i]
 	}
 	return plain == "." || plain == ".."

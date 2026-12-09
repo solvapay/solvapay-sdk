@@ -108,6 +108,10 @@ describe('API client path references', () => {
         '..;x',
         '.\t.',
         'a/%2e\n%2e/b',
+        // After one decode, `?` and `#` end the path, leaving `..` as a step.
+        '..?x',
+        '..#x',
+        '%2e%2e?x=1',
       ]) {
         await expect(run(ref)).rejects.toMatchObject({
           name: 'SolvaPayError',

@@ -45,7 +45,7 @@ def path_segment(value: str) -> str:
     level" and "one level up", and a proxy that decodes ``%2F`` before
     resolving the path would read the pieces the same way. A piece also counts
     when written with ``%2e``, with tabs or newlines inside, or followed by
-    ``;``, which an upstream that decodes the path once reads as ``..`` too.
+    ``;``, ``?`` or ``#``, which an upstream that decodes the path once reads as ``..`` too.
     """
     if not value:
         raise SolvaPayError("A path parameter is empty", code="invalid_argument")
@@ -62,7 +62,7 @@ def _is_dot_piece(piece: str) -> bool:
     """True when a piece reads as ``.`` or ``..`` to a URL parser, plainly or after one decode."""
     plain = re.sub(r"[\t\n\r]", "", piece)
     plain = re.sub(r"%2e", ".", plain, flags=re.IGNORECASE)
-    plain = plain.split(";", 1)[0]
+    plain = re.split(r"[;?#]", plain, maxsplit=1)[0]
     return plain in (".", "..")
 
 

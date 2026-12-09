@@ -64,6 +64,10 @@ async def test_an_empty_path_parameter_fails() -> None:
         "..;x",
         ".\t.",
         "a/%2e\n%2e/b",
+        # After one decode, "?" and "#" end the path, leaving ".." as a step.
+        "..?x",
+        "..#x",
+        "%2e%2e?x=1",
     ],
 )
 @respx.mock(assert_all_mocked=True)
