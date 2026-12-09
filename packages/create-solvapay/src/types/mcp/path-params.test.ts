@@ -63,6 +63,10 @@ describe('template pathSegment', () => {
       '..;',
       '..;jsessionid=1',
       '.;x',
+      // The URL parser drops tabs and newlines before it resolves the path.
+      '.\t.',
+      '%2e\n%2e',
+      'a/.\r./b',
     ]) {
       expect(() => pathSegment(value), value).toThrow(/path parameter/)
     }
