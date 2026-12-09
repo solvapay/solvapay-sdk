@@ -122,6 +122,38 @@
               "type": "string",
               "pattern": "^(?:ab)+$"
             }
+          },
+          {
+            "name": "slow",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "\\d+\\d+\\d+x"
+            }
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^foo\\z"
+            }
+          },
+          {
+            "name": "posix",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[[:alpha:]]+$"
+            }
+          },
+          {
+            "name": "wrapped",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "/^[0-9]+$/"
+            }
           }
         ],
         "responses": {

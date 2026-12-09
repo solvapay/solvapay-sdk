@@ -9,8 +9,11 @@
  *
  * Generated tools now pass every path value through the template's
  * `pathSegment`, which percent-encodes it and refuses empty values and any
- * value with a `.` or `..` piece, and the tool schema keeps the spec's
- * string constraints with JSON Schema's meaning.
+ * value with a `.` or `..` piece, written plainly or with `%2e`. The tool
+ * schema keeps the spec's `minLength` and `maxLength`. It does not enforce
+ * `pattern`: a spec pattern can backtrack for seconds on one crafted value
+ * in JavaScript's regex engine, or mean something else there than in the
+ * flavour it was written for.
  */
 
 import { spawn } from 'node:child_process'
@@ -32,7 +35,8 @@ describe('template pathSegment', () => {
   it('percent-encodes separators, query and fragment characters', () => {
     expect(pathSegment('a/b?include=keys')).toBe('a%2Fb%3Finclude%3Dkeys')
     expect(pathSegment('a#b')).toBe('a%23b')
-    expect(pathSegment('%2e%2e')).toBe('%252e%252e')
+    expect(pathSegment('100%')).toBe('100%25')
+    expect(pathSegment('a%20b')).toBe('a%2520b')
     expect(pathSegment('v1.2..3')).toBe('v1.2..3')
     expect(pathSegment(42)).toBe('42')
   })
@@ -41,6 +45,29 @@ describe('template pathSegment', () => {
     // Some upstreams decode %2F (or a backslash) before resolving dot
     // segments, so `..%2Fadmin` would still climb there.
     for (const value of ['', '.', '..', '../admin', 'a/../b', 'a\\..\\b', 'x/.', './x']) {
+      expect(() => pathSegment(value), value).toThrow(/path parameter/)
+    }
+  })
+
+  it('refuses `%2e` forms of `.` and `..`, and `..;`', () => {
+    // An upstream that decodes the path once sees `%2e%2e` as `..`, and
+    // some servers read `..;` as `..` too.
+    for (const value of [
+      '%2e',
+      '%2e%2e',
+      '%2E%2E',
+      '.%2e',
+      '%2e.',
+      'a/%2e%2e/b',
+      '%2e%2e\\admin',
+      '..;',
+      '..;jsessionid=1',
+      '.;x',
+      // The URL parser drops tabs and newlines before it resolves the path.
+      '.\t.',
+      '%2e\n%2e',
+      'a/.\r./b',
+    ]) {
       expect(() => pathSegment(value), value).toThrow(/path parameter/)
     }
   })
@@ -71,17 +98,13 @@ describe('scaffold.mjs — path parameters', () => {
       'const url = new URL(`https://api.example.com/v1/items/${pathSegment(input.itemId)}`)',
     )
 
-    // The spec's constraints reach the tool schema. Patterns use Unicode
-    // semantics (the `u` flag), as JSON Schema does. Lengths count characters,
-    // not UTF-16 code units, and `.meta()` keeps them in the schema that
-    // `tools/list` shows.
-    // Length checks run first and stop validation when they fail, so a long
-    // value never reaches the pattern.
+    // Lengths reach the tool schema. They count characters, not UTF-16
+    // code units, stop validation when they fail, and `.meta()` keeps them in
+    // the schema that `tools/list` shows.
     expect(tool).toContain(
       'itemId: z.string()' +
         '.refine(s => [...s].length >= 3, { error: "Must be at least 3 characters", abort: true })' +
         '.refine(s => [...s].length <= 40, { error: "Must be at most 40 characters", abort: true })' +
-        '.regex(new RegExp("^[a-z0-9-]+$", "u"))' +
         '.meta({ minLength: 3, maxLength: 40 }),',
     )
     expect(tool).toContain(
@@ -89,36 +112,38 @@ describe('scaffold.mjs — path parameters', () => {
         '.refine(s => [...s].length <= 100, { error: "Must be at most 100 characters", abort: true })' +
         '.meta({ maxLength: 100 }).optional(),',
     )
-    // Patterns with nested quantifiers, or a repeated group with alternatives,
-    // can backtrack for exponential time on one crafted value, so they are
-    // left out. The length check stays.
     expect(tool).toContain(
       'slug: z.string()' +
         '.refine(s => [...s].length <= 64, { error: "Must be at most 64 characters", abort: true })' +
         '.meta({ maxLength: 64 }).optional(),',
     )
-    expect(tool).toContain('word: z.string().optional(),')
-    // `?` is a quantifier too: `(\d?\d)+` can split a run of digits in
-    // exponentially many ways.
-    expect(tool).toContain('digits: z.string().optional(),')
-    expect(tool).toContain('pair: z.string().optional(),')
-    // `?` right after `(` opens a group form, not a quantifier.
-    expect(tool).toContain('pairs: z.string().regex(new RegExp("^(?:ab)+$", "u")).optional(),')
-    expect(tool).toContain(
-      String.raw`city: z.string().regex(new RegExp("^\\p{L}+$", "u")).optional(),`,
-    )
-    // A pattern that only compiles without `u`, and uses nothing that `u`
-    // changes, keeps its meaning without the flag.
-    expect(tool).toContain(String.raw`code: z.string().regex(new RegExp("^a\\-b$")).optional(),`)
-    // PCRE and Java read `\pL` as a Unicode property and `\u00e` as an
-    // error. JavaScript refuses both with `u`, and without it reads them as
-    // the letters `p` and `u`, so these patterns are left out instead.
-    expect(tool).toContain('place: z.string().optional(),')
-    expect(tool).toContain('mixed: z.string().optional(),')
-    expect(tool).toContain('accent: z.string().optional(),')
-    // A pattern that doesn't compile at all is left out rather than breaking
-    // the module.
-    expect(tool).toContain('tag: z.string().optional(),')
+    // Spec patterns are not enforced, in the schema or in `tools/list`.
+    // `\d+\d+\d+x` takes about 380 ms on 256 characters and 5 s on 512,
+    // and each extra quantifier raises the power, so no length cap makes
+    // every pattern safe. Patterns written for PCRE or Java (`\z`, `\pL`,
+    // `[[:alpha:]]`) or as `/.../` literals mean something else in
+    // JavaScript and would refuse valid values.
+    for (const name of [
+      'tag',
+      'city',
+      'code',
+      'word',
+      'place',
+      'mixed',
+      'accent',
+      'digits',
+      'pair',
+      'pairs',
+      'slow',
+      'anchor',
+      'posix',
+      'wrapped',
+    ]) {
+      expect(tool, name).toContain(`${name}: z.string().optional(),`)
+    }
+    expect(tool).not.toContain('new RegExp(')
+    expect(tool).not.toContain('.regex(')
+    expect(tool).not.toContain('pattern')
 
     // The generated URL expression keeps a hostile value inside /v1/items/.
     const urlExpr = tool.match(/const url = new URL\((`[^`]*`)\)/)?.[1]
