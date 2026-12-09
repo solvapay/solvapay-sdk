@@ -185,7 +185,7 @@ export interface SolvaPayAgentClient {
  */
 function pathSegment(ref: string): string {
   const value = String(ref ?? '')
-  const dotPiece = value.split(/[\\/]/).find(piece => piece === '.' || piece === '..')
+  const dotPiece = value.split(/[\\/]/).find(isDotPiece)
   if (value === '' || dotPiece !== undefined) {
     throw new SolvaPayError(
       value === ''
@@ -406,4 +406,18 @@ function parseMoney(value: unknown, label: string): MoneyAmount {
     amount: requireString(value.amount, `${label}.amount`),
     currency: requireString(value.currency, `${label}.currency`),
   }
+}
+
+/**
+ * True when a piece reads as `.` or `..` to the URL parser, or to an upstream
+ * that decodes the path once: written plainly or with `%2e`, with tabs or
+ * newlines inside (the URL parser drops them), or followed by `;` (`..;`,
+ * which some servers also read as `..`).
+ */
+function isDotPiece(piece: string): boolean {
+  const plain = piece
+    .replace(/[\t\n\r]/g, '')
+    .replace(/%2e/gi, '.')
+    .replace(/;[\s\S]*$/, '')
+  return plain === '.' || plain === '..'
 }

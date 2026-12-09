@@ -99,6 +99,15 @@ describe('API client path references', () => {
         'a/../b',
         'a\\..\\b',
         'x/.',
+        // An upstream that decodes the path once reads these as `.` or `..`.
+        '%2e',
+        '%2e%2e',
+        '%2E%2e/customers/cus_victim',
+        '.%2e',
+        'a/%2e./b',
+        '..;x',
+        '.\t.',
+        'a/%2e\n%2e/b',
       ]) {
         await expect(run(ref)).rejects.toMatchObject({
           name: 'SolvaPayError',
