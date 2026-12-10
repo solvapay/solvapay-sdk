@@ -150,7 +150,7 @@ describe('the HTTP gate with OAuth on', () => {
   })
 })
 
-function oauthRoute(options: { lazyAuth?: boolean } = {}) {
+function oauthRoute(options: { lazyAuth?: boolean; instructions?: string } = {}) {
   const agentApi = new FakeAgentApi()
   const log: Logger = { info: () => undefined, error: () => undefined }
   const listedFor: (string | undefined)[] = []
@@ -168,6 +168,7 @@ function oauthRoute(options: { lazyAuth?: boolean } = {}) {
     serverName: 'merchant-test',
     protectedResource: { resource: MCP_URL },
     ...(options.lazyAuth !== undefined ? { lazyAuth: options.lazyAuth } : {}),
+    ...(options.instructions !== undefined ? { instructions: options.instructions } : {}),
     freeTools: server =>
       server.registerTool('ping_merchant', { description: 'Free.' }, async () => ({
         content: [{ type: 'text', text: 'pong' }],
@@ -218,6 +219,21 @@ async function client(route: ReturnType<typeof oauthRoute>['route'], token?: str
 }
 
 describe('createAgentMcpRoute with OAuth on', () => {
+  it('sends the server instructions to a host before and after sign-in', async () => {
+    const instructions = 'Start with get_status. Never send anything yourself.'
+    const { route } = oauthRoute({ instructions })
+    const before = await client(route)
+    expect(before.getInstructions()).toBe(instructions)
+    const after = await client(route, await signAgentToken(agentKey, { aud: MCP_URL }))
+    expect(after.getInstructions()).toBe(instructions)
+  })
+
+  it('sends no instructions when none are set', async () => {
+    const { route } = oauthRoute()
+    const mcp = await client(route)
+    expect(mcp.getInstructions()).toBeUndefined()
+  })
+
   it('serves the metadata at the path-suffixed form and under the MCP path', async () => {
     const { route } = oauthRoute()
     for (const path of [

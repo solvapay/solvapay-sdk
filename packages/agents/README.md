@@ -74,6 +74,8 @@ const agents = createAgentMcpRoute({
   log,
   mcpPath: '/mcp',
   serverName: 'quotes',
+  // Optional: sent to every host in the initialize result, signed in or not.
+  instructions: 'Quotes are delayed 15 minutes. Call get_quote once per symbol.',
   tools: (_server, paid) =>
     paid<{ symbol: string }>({
       name: 'get_quote',
