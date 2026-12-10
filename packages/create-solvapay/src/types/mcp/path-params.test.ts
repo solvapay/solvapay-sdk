@@ -63,6 +63,11 @@ describe('template pathSegment', () => {
       '..;',
       '..;jsessionid=1',
       '.;x',
+      // After one decode, `?` and `#` end the path, leaving `..` as a step.
+      '..?x',
+      '..#x',
+      '%2e%2e?x=1',
+      'a/.?/b',
       // The URL parser drops tabs and newlines before it resolves the path.
       '.\t.',
       '%2e\n%2e',

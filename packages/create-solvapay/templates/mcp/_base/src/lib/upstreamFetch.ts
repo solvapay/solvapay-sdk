@@ -162,7 +162,8 @@ export async function upstreamFetchJson<T = unknown>(
  * a value is refused when any of its pieces, split on `/` and `\`, is `.`
  * or `..` written plainly or with `%2e` (`%2e%2e`, `.%2E`), with tabs or
  * newlines inside (the URL parser drops them), or followed by `;` (`..;`,
- * which some servers also read as `..`). This covers one decode, not two. An empty value, which would drop the segment, is
+ * which some servers also read as `..`), `?` or `#`, which end the path
+ * once decoded. This covers one decode, not two. An empty value, which would drop the segment, is
  * refused too.
  */
 export function pathSegment(value: unknown): string {
@@ -177,6 +178,6 @@ function isDotPiece(piece: string): boolean {
   const plain = piece
     .replace(/[\t\n\r]/g, '')
     .replace(/%2e/gi, '.')
-    .replace(/;[\s\S]*$/, '')
+    .replace(/[;?#][\s\S]*$/, '')
   return plain === '.' || plain === '..'
 }
