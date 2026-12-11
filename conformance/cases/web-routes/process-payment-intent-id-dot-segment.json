@@ -1,0 +1,52 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "web-routes",
+  "case": "process-payment-intent-id-dot-segment",
+  "description": "A payment intent ID of \"..\" is refused before any payment call, since the URL parser would read it as one level up.",
+  "input": {
+    "fn": "webRoute",
+    "args": {
+      "method": "POST",
+      "path": "/api/process-payment",
+      "user": {
+        "id": "user_pp_dot",
+        "email": "user_pp_dot@example.com",
+        "name": "Ada Lovelace"
+      },
+      "body": {
+        "paymentIntentId": "..",
+        "productRef": "prd_conform1",
+        "planRef": "pln_conform1"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_conform1",
+            "name": "Ada Lovelace",
+            "email": "user_pp_dot@example.com",
+            "externalRef": "user_pp_dot"
+          }
+        }
+      ]
+    },
+    "clock": "2026-11-14T12:00:00Z"
+  },
+  "expect": {
+    "result": {
+      "status": 500,
+      "body": {
+        "error": "A path parameter cannot contain \"..\" as a path step",
+        "details": "A path parameter cannot contain \"..\" as a path step"
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "query": "externalRef=user_pp_dot"
+        }
+      ]
+    }
+  }
+}

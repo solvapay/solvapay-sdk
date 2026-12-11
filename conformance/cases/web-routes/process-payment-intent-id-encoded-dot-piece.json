@@ -1,0 +1,52 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "web-routes",
+  "case": "process-payment-intent-id-encoded-dot-piece",
+  "description": "A payment intent ID with a \"..\" piece written as %2e is refused before any payment call: an upstream that decodes the path once would read %2e%2e as a path step.",
+  "input": {
+    "fn": "webRoute",
+    "args": {
+      "method": "POST",
+      "path": "/api/process-payment",
+      "user": {
+        "id": "user_pp_encdot",
+        "email": "user_pp_encdot@example.com",
+        "name": "Ada Lovelace"
+      },
+      "body": {
+        "paymentIntentId": "%2e%2E/customers/cus_other?x=1",
+        "productRef": "prd_conform1",
+        "planRef": "pln_conform1"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_conform1",
+            "name": "Ada Lovelace",
+            "email": "user_pp_encdot@example.com",
+            "externalRef": "user_pp_encdot"
+          }
+        }
+      ]
+    },
+    "clock": "2026-11-14T12:00:00Z"
+  },
+  "expect": {
+    "result": {
+      "status": 500,
+      "body": {
+        "error": "A path parameter cannot contain \"%2e%2E\" as a path step",
+        "details": "A path parameter cannot contain \"%2e%2E\" as a path step"
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "query": "externalRef=user_pp_encdot"
+        }
+      ]
+    }
+  }
+}
