@@ -1,5 +1,12 @@
 # @solvapay/next
 
+## 1.4.5
+
+### Patch Changes
+
+- Updated dependencies [3d76436]
+  - @solvapay/server@2.14.1
+
 ## 1.4.4
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # chat-checkout-demo
 
+## 0.0.28
+
+### Patch Changes
+
+- Updated dependencies [3d76436]
+  - @solvapay/server@2.14.1
+  - @solvapay/react@2.8.0
+
 ## 0.0.27
 
 ### Patch Changes
