@@ -106,6 +106,39 @@ describe('createAgentCalls', () => {
     expect(new Set(agentApi.authorizes.map(a => a.requestId)).size).toBe(1)
   })
 
+  it('tells the caller once that the call waits, after a short first authorize', async () => {
+    const { agentApi, calls, events } = setup({ waitSeconds: 240 })
+    agentApi.waitingAnswers = 3
+    const told: unknown[] = []
+    const answer = await calls.begin(call({ firstWaitSeconds: 3, onWaiting: held => told.push(held) }))
+    expect(answer).toMatchObject({ kind: 'allow' })
+    // Only the first authorize is short; the rest hold as long as SolvaPay allows.
+    expect(agentApi.authorizes.map(a => a.wait)).toEqual([3, 55, 55, 55])
+    expect(told).toEqual([
+      {
+        callRef: 'call_TEST0001',
+        approvalRef: expect.stringMatching(/^apr_/),
+        message: agentApi.waitingMessage,
+        expiresAt: expect.any(String),
+      },
+    ])
+    // Each wait is still logged.
+    expect(events.filter(e => e.event === 'call.waiting')).toHaveLength(3)
+  })
+
+  it('does not tell the caller about a wait it refuses instead', async () => {
+    const { agentApi, calls } = setup({ waitSeconds: 0 })
+    agentApi.waitingAnswers = 1
+    const told: unknown[] = []
+    expect(await calls.begin(call({ onWaiting: held => told.push(held) }))).toMatchObject({ reason: 'ask' })
+    expect(told).toEqual([])
+  })
+
+  it('refuses a negative first wait', async () => {
+    const { calls } = setup({ waitSeconds: 60 })
+    await expect(calls.begin(call({ firstWaitSeconds: -1 }))).rejects.toThrow('firstWaitSeconds')
+  })
+
   it('waits no longer than the merchant allows, then refuses with what SolvaPay said', async () => {
     const { agentApi, calls } = setup({ waitSeconds: 2 })
     agentApi.waitingAnswers = 10
