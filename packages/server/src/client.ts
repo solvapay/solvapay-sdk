@@ -713,10 +713,13 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
     async createPaymentIntent(params) {
       const idempotencyKey =
         params.idempotencyKey ||
-        `payment-${params.planRef}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+        `payment-${params.planRef ?? params.purpose ?? 'intent'}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
 
       const url = `${base}/v1/sdk/payment-intents`
 
+      // Send every CreatePaymentIntentDto field the caller gave. The API
+      // defaults purpose to 'product'; a usage_billing intent needs purpose,
+      // amount and currency.
       const res = await fetch(url, {
         method: 'POST',
         headers: {
@@ -728,6 +731,11 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
           planRef: params.planRef,
           customerRef: params.customerRef,
           ...(params.currency && { currency: params.currency }),
+          ...(params.purpose && { purpose: params.purpose }),
+          ...(typeof params.amount === 'number' && { amount: params.amount }),
+          ...(params.description && { description: params.description }),
+          ...(params.pricingTier && { pricingTier: params.pricingTier }),
+          ...(params.autoRecharge && { autoRecharge: params.autoRecharge }),
         }),
       })
 
@@ -763,6 +771,26 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
       if (!res.ok) {
         await throwApiError('Create topup payment intent', res)
+      }
+
+      return await res.json()
+    },
+
+    // GET: /v1/sdk/payment-intents/{reference}
+    async getPaymentIntent(params) {
+      const url = `${base}/v1/sdk/payment-intents/${encodeURIComponent(params.reference)}`
+
+      const res = await fetch(url, { method: 'GET', headers })
+
+      if (!res.ok) {
+        const { detail, status, code } = await readApiError(res)
+        if (status === 404) {
+          throw new SolvaPayError(`Payment intent not found: ${detail}`, { status, code })
+        }
+        throw new SolvaPayError(`Get payment intent failed (${status}): ${detail}`, {
+          status,
+          code,
+        })
       }
 
       return await res.json()
