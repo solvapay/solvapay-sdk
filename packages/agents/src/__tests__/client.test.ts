@@ -126,6 +126,9 @@ describe('createSolvaPayAgentClient', () => {
       '.\t.',
       '..?x',
       '..#x',
+      // A lone surrogate can't be percent-encoded.
+      '\ud800',
+      'a\udc00b',
     ]) {
       await expect(client.complete(ref, input)).rejects.toMatchObject({
         name: 'SolvaPayError',

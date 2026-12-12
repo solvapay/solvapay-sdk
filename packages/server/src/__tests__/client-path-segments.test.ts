@@ -112,6 +112,9 @@ describe('API client path references', () => {
         '..?x',
         '..#x',
         '%2e%2e?x=1',
+        // A lone surrogate can't be percent-encoded.
+        '\ud800',
+        'a\udc00b',
       ]) {
         await expect(run(ref)).rejects.toMatchObject({
           name: 'SolvaPayError',
