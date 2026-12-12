@@ -44,17 +44,20 @@ async def _web_route(args: dict[str, Any]) -> dict[str, Any]:
     api_calls: list[dict[str, Any]] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
-        call: dict[str, Any] = {"method": request.method, "path": request.url.path}
+        # The path as sent, still percent-encoded, as TypeScript's `url.pathname`:
+        # `url.path` decodes it, so an encoded `/` would look like a separator.
+        path = request.url.raw_path.decode("ascii").split("?")[0]
+        call: dict[str, Any] = {"method": request.method, "path": path}
         if request.url.query:
             call["query"] = request.url.query.decode()
         if request.content:
             call["body"] = json.loads(request.content)
         api_calls.append(call)
         for i, exchange in enumerate(pending):
-            if exchange["method"] == request.method and exchange["path"] == request.url.path:
+            if exchange["method"] == request.method and exchange["path"] == path:
                 pending.pop(i)
                 return api_response(exchange)
-        raise AssertionError(f"Unexpected API call: {request.method} {request.url.path}")
+        raise AssertionError(f"Unexpected API call: {request.method} {path}")
 
     case_user = args.get("user")
 
