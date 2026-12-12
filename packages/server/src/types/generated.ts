@@ -295,7 +295,7 @@ export interface paths {
     put?: never
     /**
      * Report the number the books gave an invoice
-     * @description For an invoice that started at a checkout: after you create it in your own books, send the id and number they gave it. The invoice then holds them, later upserts can find it by `externalRef`, and `invoice.issued` is sent once. Reporting the same id and number again changes nothing. Use this rather than `POST /v1/sdk/invoices` with the books' id, which would create a second invoice. A cancelled invoice, an invoice already issued with other values, or an id another invoice holds, refuses.
+     * @description For an invoice that started at a checkout or through the API: after you create it in your own books, send the id and number they gave it. The invoice then holds them, later upserts can find it by `externalRef`, and `invoice.issued` is sent once. Reporting the same id and number again changes nothing. Use this rather than `POST /v1/sdk/invoices` with the books' id, which would create a second invoice. A cancelled invoice, an invoice already issued with other values, or an id another invoice holds, refuses.
      */
     post: operations['markInvoiceIssued']
     delete?: never
@@ -2687,8 +2687,11 @@ export interface components {
       lines?: components['schemas']['SdkInvoiceLine'][]
       /** @example 1042 */
       number?: string
-      /** @enum {string} */
-      origin: 'books' | 'checkout'
+      /**
+       * Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
+       * @enum {string}
+       */
+      origin: 'books' | 'checkout' | 'api'
       /** @description Still outstanding after its due date */
       overdue: boolean
       /** @description More was paid than was due */
@@ -3504,8 +3507,11 @@ export interface components {
         vatRate: number
       }[]
       number?: string
-      /** @enum {string} */
-      origin: 'books' | 'checkout'
+      /**
+       * Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
+       * @enum {string}
+       */
+      origin: 'books' | 'checkout' | 'api'
       payee?: {
         accounts?: {
           bic?: string

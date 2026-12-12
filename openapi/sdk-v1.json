@@ -4537,9 +4537,11 @@
             "type": "string"
           },
           "origin": {
+            "description": "Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)",
             "enum": [
               "books",
-              "checkout"
+              "checkout",
+              "api"
             ],
             "type": "string"
           },
@@ -6216,9 +6218,11 @@
             "type": "string"
           },
           "origin": {
+            "description": "Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)",
             "enum": [
               "books",
-              "checkout"
+              "checkout",
+              "api"
             ],
             "type": "string"
           },
@@ -9168,7 +9172,7 @@
     },
     "/v1/sdk/invoices/{ref}/issued": {
       "post": {
-        "description": "For an invoice that started at a checkout: after you create it in your own books, send the id and number they gave it. The invoice then holds them, later upserts can find it by `externalRef`, and `invoice.issued` is sent once. Reporting the same id and number again changes nothing. Use this rather than `POST /v1/sdk/invoices` with the books' id, which would create a second invoice. A cancelled invoice, an invoice already issued with other values, or an id another invoice holds, refuses.",
+        "description": "For an invoice that started at a checkout or through the API: after you create it in your own books, send the id and number they gave it. The invoice then holds them, later upserts can find it by `externalRef`, and `invoice.issued` is sent once. Reporting the same id and number again changes nothing. Use this rather than `POST /v1/sdk/invoices` with the books' id, which would create a second invoice. A cancelled invoice, an invoice already issued with other values, or an id another invoice holds, refuses.",
         "operationId": "markInvoiceIssued",
         "parameters": [
           {
