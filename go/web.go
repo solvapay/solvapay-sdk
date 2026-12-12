@@ -392,7 +392,10 @@ func routeFailure(err error, defaultMessage string) *webFailure {
 	var sdkErr *Error
 	if errors.As(err, &sdkErr) && !(sdkErr.Code == "network_error" && sdkErr.Status == 0) {
 		status := sdkErr.Status
-		if status == 0 {
+		if status == 0 && sdkErr.Code == "invalid_argument" {
+			// A value the SDK refused before sending came from the caller.
+			status = http.StatusBadRequest
+		} else if status == 0 {
 			status = http.StatusInternalServerError
 		}
 		return &webFailure{status: status, error: sdkErr.Message, details: sdkErr.Message}
