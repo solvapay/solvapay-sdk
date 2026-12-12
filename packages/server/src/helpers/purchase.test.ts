@@ -32,13 +32,17 @@ function fakeRequest(headers: Record<string, string> = {}) {
 }
 
 describe('checkPurchaseCore', () => {
+  // Route helpers find the caller's customer by externalRef (ensureCustomerForUser).
+  // ensureCustomer is only for a customer ref that trusted server code marked.
   const mockEnsureCustomer = vi.fn()
+  const mockEnsureCustomerForUser = vi.fn()
   const mockGetCustomer = vi.fn()
 
   beforeEach(() => {
     vi.clearAllMocks()
 
     mockEnsureCustomer.mockResolvedValue('cus_ABC')
+    mockEnsureCustomerForUser.mockResolvedValue('cus_ABC')
     mockGetCustomer.mockResolvedValue({
       customerRef: 'cus_ABC',
       email: 'user@example.com',
@@ -52,6 +56,7 @@ describe('checkPurchaseCore', () => {
 
     mockCreateSolvaPay.mockReturnValue({
       ensureCustomer: mockEnsureCustomer,
+      ensureCustomerForUser: mockEnsureCustomerForUser,
       getCustomer: mockGetCustomer,
     } as never)
   })
@@ -106,7 +111,7 @@ describe('checkPurchaseCore', () => {
       name: 'Test User',
       purchases: [{ reference: 'pur_1', status: 'active', productRef: 'prd_1' }],
     })
-    expect(mockEnsureCustomer).not.toHaveBeenCalled()
+    expect(mockEnsureCustomerForUser).not.toHaveBeenCalled()
   })
 
   it('fast-path: falls through when externalRef does not match userId', async () => {
@@ -119,11 +124,12 @@ describe('checkPurchaseCore', () => {
     const request = fakeRequest({ 'x-solvapay-customer-ref': 'cus_ABC' })
     const result = await checkPurchaseCore(request)
 
-    // Should have called ensureCustomer because fast path failed
-    expect(mockEnsureCustomer).toHaveBeenCalledWith('user_999', 'user_999', {
+    // The fast path failed, so the customer is looked up by the user's externalRef.
+    expect(mockEnsureCustomerForUser).toHaveBeenCalledWith('user_999', {
       email: 'other@example.com',
       name: 'Other User',
     })
+    expect(mockEnsureCustomer).not.toHaveBeenCalled()
     expect(result).toMatchObject({ customerRef: 'cus_ABC' })
   })
 
@@ -145,7 +151,7 @@ describe('checkPurchaseCore', () => {
     const request = fakeRequest({ 'x-solvapay-customer-ref': 'cus_STALE' })
     const result = await checkPurchaseCore(request)
 
-    expect(mockEnsureCustomer).toHaveBeenCalled()
+    expect(mockEnsureCustomerForUser).toHaveBeenCalled()
     expect(result).toMatchObject({ customerRef: 'cus_ABC' })
   })
 
@@ -155,7 +161,7 @@ describe('checkPurchaseCore', () => {
       email: null,
       name: null,
     })
-    mockEnsureCustomer.mockRejectedValue(new Error('API error'))
+    mockEnsureCustomerForUser.mockRejectedValue(new Error('API error'))
 
     const result = await checkPurchaseCore(fakeRequest())
 
@@ -174,10 +180,22 @@ describe('checkPurchaseCore', () => {
 
     await checkPurchaseCore(fakeRequest())
 
-    expect(mockEnsureCustomer).toHaveBeenCalledWith('user_456', 'user_456', {
+    expect(mockEnsureCustomerForUser).toHaveBeenCalledWith('user_456', {
       email: undefined,
       name: undefined,
     })
+  })
+
+  it('looks a user whose id starts with cus_ up by externalRef, never as that customer', async () => {
+    mockGetAuth.mockResolvedValue({ userId: 'cus_victim', email: null, name: null })
+
+    await checkPurchaseCore(fakeRequest())
+
+    expect(mockEnsureCustomerForUser).toHaveBeenCalledWith('cus_victim', {
+      email: undefined,
+      name: undefined,
+    })
+    expect(mockEnsureCustomer).not.toHaveBeenCalled()
   })
 
   it('uses provided solvaPay instance', async () => {
@@ -189,6 +207,7 @@ describe('checkPurchaseCore', () => {
 
     const customSolvaPay = {
       ensureCustomer: mockEnsureCustomer,
+      ensureCustomerForUser: mockEnsureCustomerForUser,
       getCustomer: mockGetCustomer,
     } as never
 
