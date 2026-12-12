@@ -1,10 +1,10 @@
 import { createLocalJWKSet, SignJWT, type JWK } from 'jose'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { amountString, createAgentCalls } from '../calls'
+import { amountString, createAgentCalls, type Logger } from '../calls'
 import { refusalStatus } from '../http'
 import { createAgentLayer, createAgentTokenVerifier } from '../identity'
-import { createAgentMcpRoute } from '../mcp'
+import { createAgentMcpRoute, type PaidToolRun } from '../mcp'
 import { protectedResourceMetadataPath } from '../oauth'
 import { promptFacts } from '../prompt'
 import { agentKeys, FakeAgentApi, ISSUER, PROVIDER } from '../testing'
@@ -54,6 +54,7 @@ describe('token id', () => {
       scope: 'usage',
       env: 'sandbox',
       principal: 'ppl_ABCDEFGHIJKLMNOP',
+      // @ts-expect-error a numeric jti is what this test sends; JWTPayload types it as a string
       jti: 12345,
     })
       .setProtectedHeader({ alg: 'ES256', kid: 'k1' })
@@ -76,17 +77,31 @@ describe('token id', () => {
 describe('sign-in challenge in a batch', () => {
   it('carries the id of the paid call that needs sign-in, not the first call', async () => {
     const api = new FakeAgentApi()
+    const log: Logger = { info: () => undefined, error: () => undefined }
     const route = createAgentMcpRoute({
       issuer: ISSUER,
-      agentLayer: createAgentLayer({}),
-      calls: createAgentCalls({ client: api, maxWaitSeconds: 0, sleep: async () => undefined }),
+      agentLayer: createAgentLayer({
+        verifyAgentToken: createAgentTokenVerifier({
+          issuer: ISSUER,
+          providerRef: PROVIDER,
+          keys: createLocalJWKSet({ keys: [publicJwk] }),
+        }),
+      }),
+      calls: createAgentCalls({
+        client: api,
+        maxWaitSeconds: 0,
+        log,
+        sleep: async () => undefined,
+      }),
+      log,
       mcpPath: '/mcp',
       serverName: 'merchant-test',
       protectedResource: { resource: 'http://merchant.test/mcp' },
-      freeTools: server =>
+      freeTools: server => {
         server.registerTool('ping', { description: 'Free.', inputSchema: {} }, async () => ({
-          content: [{ type: 'text', text: 'pong' }],
-        })),
+          content: [{ type: 'text' as const, text: 'pong' }],
+        }))
+      },
       tools: (_server, paid) =>
         paid<{ question: string }>({
           name: 'answer',
@@ -94,7 +109,11 @@ describe('sign-in challenge in a batch', () => {
           inputSchema: { question: z.string() },
           item: () => 'answer-v1',
           estimate: () => ({ amount: '0.01', currency: 'USD' }),
-          run: async () => ({ result: { content: [{ type: 'text', text: 'x' }] }, cost: null }),
+          run: async (): Promise<PaidToolRun> => ({
+            status: 200,
+            result: { content: [{ type: 'text', text: 'x' }] },
+            cost: null,
+          }),
         }),
     })
     const response = await route(
