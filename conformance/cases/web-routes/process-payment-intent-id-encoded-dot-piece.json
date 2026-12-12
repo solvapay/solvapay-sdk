@@ -35,7 +35,7 @@
   },
   "expect": {
     "result": {
-      "status": 500,
+      "status": 400,
       "body": {
         "error": "A path parameter cannot contain \"%2e%2E\" as a path step",
         "details": "A path parameter cannot contain \"%2e%2E\" as a path step"

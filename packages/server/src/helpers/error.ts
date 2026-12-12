@@ -26,14 +26,15 @@ export function handleRouteError(
 
   // Handle SolvaPay errors. `SolvaPayError.status` carries the
   // upstream HTTP status when the error came from a backend response
-  // (e.g. 404 from `GET /v1/sdk/merchant`). Configuration errors and
-  // other client-side throws have no status — those collapse to 500
-  // as before.
+  // (e.g. 404 from `GET /v1/sdk/merchant`). A value the SDK refused before
+  // sending (`code: 'invalid_argument'`, such as a path reference with a
+  // `..` piece) came from the caller, so it is a 400. Configuration errors
+  // and other client-side throws have no status and collapse to 500.
   if (error instanceof SolvaPayError) {
     const errorMessage = error.message
     return {
       error: errorMessage,
-      status: error.status ?? 500,
+      status: error.status ?? (error.code === 'invalid_argument' ? 400 : 500),
       details: errorMessage,
     }
   }
