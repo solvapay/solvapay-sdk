@@ -948,8 +948,14 @@ class SolvaPayRoutes:
         except _Refusal as refusal:
             return _error_response(refusal.error, refusal.status, refusal.details)
         except SolvaPayError as error:
-            # TypeScript's handleRouteError: the error's own message, at its status.
-            status = error.status if error.status is not None else 500
+            # TypeScript's handleRouteError: the error's own message, at its status. A value
+            # the SDK refused before sending came from the caller, so it is a 400.
+            if error.status is not None:
+                status = error.status
+            elif error.code == "invalid_argument":
+                status = 400
+            else:
+                status = 500
             return _error_response(error.message, status, error.message)
 
     # Customers ---------------------------------------------------------------
