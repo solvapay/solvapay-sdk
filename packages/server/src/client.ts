@@ -222,7 +222,14 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
         { code: 'invalid_argument' },
       )
     }
-    return encodeURIComponent(value)
+    try {
+      return encodeURIComponent(value)
+    } catch {
+      // A lone surrogate has no UTF-8 form, so it can't be percent-encoded.
+      throw new SolvaPayError('A path parameter is not well-formed text', {
+        code: 'invalid_argument',
+      })
+    }
   }
 
   return {
