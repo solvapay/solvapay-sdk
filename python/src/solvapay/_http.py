@@ -55,7 +55,13 @@ def path_segment(value: str) -> str:
             f'A path parameter cannot contain "{dot_piece}" as a path step',
             code="invalid_argument",
         )
-    return quote(value, safe="")
+    try:
+        return quote(value, safe="")
+    except UnicodeEncodeError as error:
+        # A lone surrogate (JSON "\\ud800") has no UTF-8 form, so it can't be percent-encoded.
+        raise SolvaPayError(
+            "A path parameter is not well-formed text", code="invalid_argument"
+        ) from error
 
 
 def _is_dot_piece(piece: str) -> bool:

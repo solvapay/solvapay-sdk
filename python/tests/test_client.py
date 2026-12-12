@@ -82,6 +82,17 @@ async def test_a_dot_piece_in_a_path_parameter_fails_before_sending(ref: str) ->
     assert not respx.calls
 
 
+@pytest.mark.parametrize("ref", ["\ud800", "a\udc00b"])
+@respx.mock(assert_all_mocked=True)
+async def test_a_lone_surrogate_in_a_path_parameter_fails_before_sending(ref: str) -> None:
+    # A JSON body can carry one ("\\ud800"), and it has no UTF-8 form to encode.
+    async with client() as api:
+        with pytest.raises(SolvaPayError) as caught:
+            await api.delete_plan(product_ref="prd_1", plan_ref=ref)
+    assert caught.value.code == "invalid_argument"
+    assert not respx.calls
+
+
 @respx.mock
 async def test_body_uses_wire_names_and_keeps_explicit_nulls() -> None:
     route = respx.post(f"{BASE}/v1/sdk/agent/calls/call_1/complete").respond(
