@@ -97,6 +97,12 @@ jobs:
       - name: Build packages
         run: pnpm build:packages
 
+      # Vitest strips types without checking them, and the DTS build leaves out
+      # tests, so test files are only typechecked here.
+      - name: Typecheck packages
+        if: matrix.node == '24'
+        run: pnpm typecheck
+
       # The Python SDK ships two files built from TypeScript: the MCP App widget
       # (mcp-app/, built just above) and the tax-ID tables
       # (packages/core). Fail when either committed copy is stale.
