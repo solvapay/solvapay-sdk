@@ -80,6 +80,8 @@ export type {
   WebhookEventObjectMap,
   CustomerWebhookObject,
   WebhookProduct,
+  InvoiceWebhookObject,
+  WebhookEventDataExtrasMap,
 } from './types'
 
 // Export payment processing types (shared surface with the Node
@@ -100,6 +102,20 @@ export type {
   McpToolPlanMappingInput,
   ToolPlanMappingInput,
   SdkMerchantResponse,
+  ActingFor,
+  SdkInvoice,
+  SdkInvoicePayment,
+  SdkInvoiceList,
+  CreateInvoiceRequest,
+  ListInvoicesQuery,
+  RecordInvoicePaymentRequest,
+  RecordInvoicePaymentResult,
+  MarkInvoiceIssuedRequest,
+  SdkManagedMerchant,
+  SdkManagedMerchantList,
+  CreateManagedMerchantRequest,
+  ListManagedMerchantsQuery,
+  SetMerchantPayeeRequest,
   SdkProductResponse,
 } from './types/client'
 

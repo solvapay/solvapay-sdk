@@ -12,7 +12,7 @@ export function keyEnvName(providerRef) {
   return `SOLVAPAY_KEY_${providerRef.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
 }
 
-/** A name Hermes can use for the merchant's MCP server and model provider, e.g. `opper`. */
+/** A name Hermes can use for the merchant's MCP server and model provider, e.g. `acme`. */
 export function serverName(merchantName) {
   const slug = merchantName
     .toLowerCase()

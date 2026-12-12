@@ -170,6 +170,61 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
     Authorization: `Bearer ${opts.apiKey}`,
   }
 
+  /**
+   * One JSON call. `merchant` names a merchant the key's merchant manages, sent
+   * as the `X-SolvaPay-Merchant` header; undefined query values are left out.
+   */
+  async function call<T>(
+    operation: string,
+    method: 'GET' | 'POST' | 'PUT',
+    path: string,
+    options: {
+      merchant?: string
+      query?: Record<string, string | number | undefined>
+      body?: unknown
+      headers?: Record<string, string | undefined>
+    } = {},
+  ): Promise<T> {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(options.query ?? {})) {
+      if (value !== undefined) query.set(key, String(value))
+    }
+    const search = query.toString()
+    const extra: Record<string, string> = {}
+    if (options.merchant) extra['X-SolvaPay-Merchant'] = options.merchant
+    for (const [key, value] of Object.entries(options.headers ?? {})) {
+      if (value) extra[key] = value
+    }
+    const res = await fetch(`${base}${path}${search ? `?${search}` : ''}`, {
+      method,
+      headers: { ...headers, ...extra },
+      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    })
+    if (!res.ok) await throwApiError(operation, res)
+    return (await res.json()) as T
+  }
+
+  /**
+   * A reference as one path segment: percent-encoded, so `/`, `?` and `#`
+   * can't change the path. Empty values are refused, and so is any value with
+   * a `.` or `..` piece (split on `/` and `\`): the URL parser reads those as
+   * "this level" and "one level up", and a proxy that decodes `%2F` before
+   * resolving the path would too.
+   */
+  const segment = (ref: string): string => {
+    const value = String(ref ?? '')
+    const dotPiece = value.split(/[\\/]/).find(isDotPiece)
+    if (value === '' || dotPiece !== undefined) {
+      throw new SolvaPayError(
+        value === ''
+          ? 'A path parameter is empty'
+          : `A path parameter cannot contain "${dotPiece}" as a path step`,
+        { code: 'invalid_argument' },
+      )
+    }
+    return encodeURIComponent(value)
+  }
+
   return {
     // POST: /v1/sdk/limits
     async checkLimits(params) {
@@ -245,7 +300,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // PATCH: /v1/sdk/customers/{customerRef}
     async updateCustomer(customerRef, params) {
-      const url = `${base}/v1/sdk/customers/${encodeURIComponent(customerRef)}`
+      const url = `${base}/v1/sdk/customers/${segment(customerRef)}`
 
       const res = await fetch(url, {
         method: 'PATCH',
@@ -276,7 +331,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
         url = `${base}/v1/sdk/customers?email=${encodeURIComponent(params.email)}`
         isByEmail = true
       } else if (params.customerRef) {
-        url = `${base}/v1/sdk/customers/${encodeURIComponent(params.customerRef)}`
+        url = `${base}/v1/sdk/customers/${segment(params.customerRef)}`
       } else {
         throw new SolvaPayError('One of customerRef, externalRef, or email must be provided')
       }
@@ -336,7 +391,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
     // POST: /v1/sdk/customers/{reference}/credits
     async assignCredits(params) {
       const { customerRef, idempotencyKey, ...body } = params
-      const url = `${base}/v1/sdk/customers/${encodeURIComponent(customerRef)}/credits`
+      const url = `${base}/v1/sdk/customers/${segment(customerRef)}/credits`
 
       const res = await fetch(url, {
         method: 'POST',
@@ -355,19 +410,76 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
     },
 
     // GET: /v1/sdk/merchant
-    async getMerchant() {
-      const url = `${base}/v1/sdk/merchant`
+    async getMerchant(params) {
+      return call('Get merchant', 'GET', '/v1/sdk/merchant', { merchant: params?.merchant })
+    },
 
-      const res = await fetch(url, {
-        method: 'GET',
-        headers,
+    // PUT: /v1/sdk/merchant/payee
+    async setMerchantPayee({ merchant, ...payee }) {
+      return call('Set merchant payee', 'PUT', '/v1/sdk/merchant/payee', { merchant, body: payee })
+    },
+
+    // POST: /v1/sdk/merchants
+    async createManagedMerchant(params) {
+      return call('Create managed merchant', 'POST', '/v1/sdk/merchants', { body: params })
+    },
+
+    // GET: /v1/sdk/merchants
+    async listManagedMerchants(params) {
+      return call('List managed merchants', 'GET', '/v1/sdk/merchants', { query: params })
+    },
+
+    // GET: /v1/sdk/merchants/{ref}
+    async getManagedMerchant({ ref }) {
+      return call('Get managed merchant', 'GET', `/v1/sdk/merchants/${segment(ref)}`)
+    },
+
+    // POST: /v1/sdk/invoices
+    async createInvoice({ merchant, idempotencyKey, ...invoice }) {
+      return call('Create invoice', 'POST', '/v1/sdk/invoices', {
+        merchant,
+        body: invoice,
+        headers: { 'Idempotency-Key': idempotencyKey },
       })
+    },
 
-      if (!res.ok) {
-        await throwApiError('Get merchant', res)
-      }
+    // GET: /v1/sdk/invoices
+    async listInvoices(params) {
+      const { merchant, ...query } = params ?? {}
+      return call('List invoices', 'GET', '/v1/sdk/invoices', { merchant, query })
+    },
 
-      return res.json()
+    // GET: /v1/sdk/invoices/{ref}
+    async getInvoice({ ref, merchant }) {
+      return call('Get invoice', 'GET', `/v1/sdk/invoices/${segment(ref)}`, { merchant })
+    },
+
+    // POST: /v1/sdk/invoices/{ref}/payments
+    async recordInvoicePayment({ ref, merchant, ...payment }) {
+      return call('Record invoice payment', 'POST', `/v1/sdk/invoices/${segment(ref)}/payments`, {
+        merchant,
+        body: payment,
+      })
+    },
+
+    // POST: /v1/sdk/invoices/{ref}/issued
+    async markInvoiceIssued({ ref, merchant, ...issued }) {
+      return call('Mark invoice issued', 'POST', `/v1/sdk/invoices/${segment(ref)}/issued`, {
+        merchant,
+        body: issued,
+      })
+    },
+
+    // POST: /v1/sdk/invoices/{ref}/viewed
+    async markInvoiceViewed({ ref, merchant }) {
+      return call('Mark invoice viewed', 'POST', `/v1/sdk/invoices/${segment(ref)}/viewed`, {
+        merchant,
+      })
+    },
+
+    // POST: /v1/sdk/invoices/{ref}/cancel
+    async cancelInvoice({ ref, merchant }) {
+      return call('Cancel invoice', 'POST', `/v1/sdk/invoices/${segment(ref)}/cancel`, { merchant })
     },
 
     // GET: /v1/sdk/platform-config
@@ -388,7 +500,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // GET: /v1/sdk/products/{productRef}
     async getProduct(productRef) {
-      const url = `${base}/v1/sdk/products/${encodeURIComponent(productRef)}`
+      const url = `${base}/v1/sdk/products/${segment(productRef)}`
 
       const res = await fetch(url, {
         method: 'GET',
@@ -467,7 +579,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // PUT: /v1/sdk/products/{productRef}/mcp/plans
     async configureMcpPlans(productRef, params) {
-      const url = `${base}/v1/sdk/products/${productRef}/mcp/plans`
+      const url = `${base}/v1/sdk/products/${segment(productRef)}/mcp/plans`
 
       const res = await fetch(url, {
         method: 'PUT',
@@ -484,7 +596,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // DELETE: /v1/sdk/products/{productRef}
     async deleteProduct(productRef) {
-      const url = `${base}/v1/sdk/products/${productRef}`
+      const url = `${base}/v1/sdk/products/${segment(productRef)}`
 
       const res = await fetch(url, {
         method: 'DELETE',
@@ -498,7 +610,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // POST: /v1/sdk/products/{productRef}/clone
     async cloneProduct(productRef, overrides) {
-      const url = `${base}/v1/sdk/products/${productRef}/clone`
+      const url = `${base}/v1/sdk/products/${segment(productRef)}/clone`
 
       const res = await fetch(url, {
         method: 'POST',
@@ -515,7 +627,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // GET: /v1/sdk/products/{productRef}/plans
     async listPlans(productRef) {
-      const url = `${base}/v1/sdk/products/${productRef}/plans`
+      const url = `${base}/v1/sdk/products/${segment(productRef)}/plans`
 
       const res = await fetch(url, {
         method: 'GET',
@@ -550,7 +662,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // POST: /v1/sdk/products/{productRef}/plans
     async createPlan(params) {
-      const url = `${base}/v1/sdk/products/${params.productRef}/plans`
+      const url = `${base}/v1/sdk/products/${segment(params.productRef)}/plans`
 
       const res = await fetch(url, {
         method: 'POST',
@@ -568,7 +680,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // PUT: /v1/sdk/products/{productRef}/plans/{planRef}
     async updatePlan(productRef, planRef, params) {
-      const url = `${base}/v1/sdk/products/${productRef}/plans/${planRef}`
+      const url = `${base}/v1/sdk/products/${segment(productRef)}/plans/${segment(planRef)}`
 
       const res = await fetch(url, {
         method: 'PUT',
@@ -585,7 +697,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // DELETE: /v1/sdk/products/{productRef}/plans/{planRef}
     async deletePlan(productRef, planRef) {
-      const url = `${base}/v1/sdk/products/${productRef}/plans/${planRef}`
+      const url = `${base}/v1/sdk/products/${segment(productRef)}/plans/${segment(planRef)}`
 
       const res = await fetch(url, {
         method: 'DELETE',
@@ -658,7 +770,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // POST: /v1/sdk/payment-intents/{paymentIntentId}/process
     async processPaymentIntent(params) {
-      const url = `${base}/v1/sdk/payment-intents/${params.paymentIntentId}/process`
+      const url = `${base}/v1/sdk/payment-intents/${segment(params.paymentIntentId)}/process`
 
       const res = await fetch(url, {
         method: 'POST',
@@ -683,7 +795,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // POST: /v1/sdk/payment-intents/{paymentIntentId}/business-details
     async attachBusinessDetails(params) {
-      const url = `${base}/v1/sdk/payment-intents/${params.paymentIntentId}/business-details`
+      const url = `${base}/v1/sdk/payment-intents/${segment(params.paymentIntentId)}/business-details`
 
       const res = await fetch(url, {
         method: 'POST',
@@ -707,7 +819,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // GET: /v1/sdk/purchases/{purchaseRef}
     async getPurchase(params) {
-      const url = `${base}/v1/sdk/purchases/${encodeURIComponent(params.purchaseRef)}`
+      const url = `${base}/v1/sdk/purchases/${segment(params.purchaseRef)}`
 
       const res = await fetch(url, { method: 'GET', headers })
 
@@ -724,7 +836,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // POST: /v1/sdk/purchases/{purchaseRef}/cancel
     async cancelPurchase(params) {
-      const url = `${base}/v1/sdk/purchases/${encodeURIComponent(params.purchaseRef)}/cancel`
+      const url = `${base}/v1/sdk/purchases/${segment(params.purchaseRef)}/cancel`
 
       const res = await fetch(url, {
         method: 'POST',
@@ -751,7 +863,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // POST: /v1/sdk/purchases/{purchaseRef}/reactivate
     async reactivatePurchase(params) {
-      const url = `${base}/v1/sdk/purchases/${encodeURIComponent(params.purchaseRef)}/reactivate`
+      const url = `${base}/v1/sdk/purchases/${segment(params.purchaseRef)}/reactivate`
 
       const res = await fetch(url, {
         method: 'POST',
@@ -784,7 +896,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
     // GET: /v1/sdk/customers/:customerRef/balance
     async getCustomerBalance(params) {
-      const url = `${base}/v1/sdk/customers/${encodeURIComponent(params.customerRef)}/balance`
+      const url = `${base}/v1/sdk/customers/${segment(params.customerRef)}/balance`
 
       const res = await fetch(url, {
         method: 'GET',
@@ -937,4 +1049,19 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
       return await res.json()
     },
   }
+}
+
+/**
+ * True when a piece reads as `.` or `..` to the URL parser, or to an upstream
+ * that decodes the path once: written plainly or with `%2e`, with tabs or
+ * newlines inside (the URL parser drops them), or followed by `;` (`..;`,
+ * which some servers also read as `..`), `?` or `#`, which end the path once
+ * decoded.
+ */
+function isDotPiece(piece: string): boolean {
+  const plain = piece
+    .replace(/[\t\n\r]/g, '')
+    .replace(/%2e/gi, '.')
+    .replace(/[;?#][\s\S]*$/, '')
+  return plain === '.' || plain === '..'
 }

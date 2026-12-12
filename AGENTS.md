@@ -4,6 +4,9 @@ One repo for every SolvaPay SDK. TypeScript is the reference: it owns the shared
 contract, and every other language must behave the same. Each folder has its own
 AGENTS.md with the rules for working there.
 
+Read the code first. These files hold only what the code cannot tell you. Reasons
+and longer guides live in `CONTRIBUTING.md` and `docs/contributing/`.
+
 ```
 openapi/sdk-v1.json   the API spec, synced from the platform; CI checks for drift
 conformance/          cases, schema and cases.lock; owned by the TypeScript SDK
@@ -33,3 +36,25 @@ examples/  docs/  scripts/
   where a schema is not feasible, and say why in the PR. The webhook payload types
   in `packages/server/src/types/webhook.ts` are hand-written for now, because the
   spec does not describe webhook payloads yet.
+
+## Changes integrators feel
+
+Integrators install these packages and call them directly, so a change here reaches
+them on their next upgrade.
+
+- Before you change an exported type, a function signature or a behaviour, consider
+  who it breaks. If you are unsure whether a change is breaking, say so and ask.
+- Don't rename a public API or restructure exports without a reason the PR states.
+- A bug fix starts with a test that fails because of the bug.
+
+## Scope of a change
+
+- Do not refactor unrelated code. Mention a large refactor; do not start it.
+- Delete code only after checking that nothing uses it.
+
+## Branches, commits, pull requests
+
+- Branch off `dev`; pull requests go into `dev`. A merge into `dev` publishes a
+  `@preview` snapshot; `main` is the release branch.
+- No AI attribution in commits or pull requests. `.claude/settings.json` turns it
+  off for Claude Code; other tools must not add it either.

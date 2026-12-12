@@ -54,6 +54,14 @@ def snake(name: str) -> str:
     return f"{out}_" if keyword.iskeyword(out) else out
 
 
+def arg_name(param: dict[str, Any]) -> str:
+    """The keyword argument for a parameter: X-SolvaPay-Merchant becomes merchant."""
+    name = param["name"]
+    if param["in"] == "header":
+        name = re.sub(r"^x-solvapay-", "", name, flags=re.I)
+    return snake(name)
+
+
 def pascal(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in re.split(r"[_\-]", name) if part)
 
@@ -98,6 +106,106 @@ def strip_string_formats(node: Any) -> Any:
     }
 
 
+def union_members(spec: dict[str, Any]) -> tuple[set[str], list[dict[str, Any]]]:
+    """Direct members of a oneOf or anyOf: named ones by name, inline ones as objects."""
+    named: set[str] = set()
+    inline: list[dict[str, Any]] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+            return
+        if not isinstance(node, dict):
+            return
+        for key in ("oneOf", "anyOf"):
+            for member in node.get(key, []):
+                name = ref_name(member)
+                if name:
+                    named.add(name)
+                else:
+                    inline.append(member)
+        for value in node.values():
+            walk(value)
+
+    walk(spec)
+    return named, inline
+
+
+# Agent answers stay strict: the TypeScript agents client reads them field by field
+# (packages/agents/src/client.ts, parseVerifiedAgentKey, parseAuthorizeResponse,
+# parseCompleteResponse, parseUsageReportResponse) and refuses a value it does not
+# list, and the conformance cases hold every language to that.
+STRICT_SCHEMAS = {
+    "VerifiedAgentKeyResponseDto",
+    "AuthorizeCallResponseDto",
+    "CompleteCallResponseDto",
+    "UsageReportResponseDto",
+}
+
+
+def open_enums(spec: dict[str, Any]) -> dict[str, Any]:
+    """Lets an enum also take a string it does not list, as TypeScript and Go do.
+
+    The API adds enum values (a new payment option type, a new webhook event) without
+    a new version. A strict Literal would make every client released before that fail
+    to read the response. The listed values stay in the type, so editors still offer
+    them; a value the client does not know arrives as a plain string.
+
+    Stays strict:
+    - the agent answers in STRICT_SCHEMAS, and every schema inside them;
+    - every enum on a member of a oneOf or anyOf, and an enum that is itself a member:
+      pydantic picks the union member by them, and an open one would match any member.
+    """
+    schemas = spec["components"]["schemas"]
+    named, inline = union_members(spec)
+    strict_ids = {id(member) for member in inline} | {id(schemas[n]) for n in named if n in schemas}
+    # An enum component used by a union member's property stays strict too.
+    for owner in [schemas[n] for n in named if n in schemas] + inline:
+        for prop in owner.get("properties", {}).values():
+            name = ref_name(prop)
+            if name in schemas:
+                strict_ids.add(id(schemas[name]))
+    strict_ids |= {id(schemas[n]) for n in STRICT_SCHEMAS}
+
+    def widen(node: Any, strict_owner: bool) -> Any:
+        if isinstance(node, list):
+            return [widen(item, False) for item in node]
+        if not isinstance(node, dict):
+            return node
+        if id(node) in strict_ids and "properties" not in node and "enum" in node:
+            return node
+        if node.get("type") == "string" and "enum" in node and not strict_owner:
+            rest = {k: v for k, v in node.items() if k not in ("type", "enum")}
+            return {**rest, "anyOf": [{"type": "string", "enum": node["enum"]}, {"type": "string"}]}
+        is_strict = id(node) in strict_ids
+        out: dict[str, Any] = {}
+        for key, value in node.items():
+            if key == "properties" and isinstance(value, dict):
+                out[key] = {p: widen(v, is_strict) for p, v in value.items()}
+            else:
+                out[key] = widen(value, False)
+        return out
+
+    def open_schema(name: str, schema: dict[str, Any]) -> dict[str, Any]:
+        if name in STRICT_SCHEMAS or (id(schema) in strict_ids and "enum" in schema):
+            return schema
+        result: dict[str, Any] = widen(schema, False)
+        return result
+
+    missing = STRICT_SCHEMAS - schemas.keys()
+    if missing:
+        raise SystemExit(f"STRICT_SCHEMAS names schemas the spec lacks: {sorted(missing)}")
+    return {
+        **spec,
+        "paths": widen(spec["paths"], False),
+        "components": {
+            **spec["components"],
+            "schemas": {name: open_schema(name, schema) for name, schema in schemas.items()},
+        },
+    }
+
+
 def ref_name(schema: dict[str, Any] | None) -> str | None:
     if not schema:
         return None
@@ -131,8 +239,15 @@ def build_operations(spec: dict[str, Any], models_source: str) -> str:
                 for status, resp in operation["responses"].items()
                 if status.startswith("2")
             ]
-            if len(success) != 1:
-                raise SystemExit(f"{operation['operationId']} has {len(success)} success responses")
+            # An upsert answers 201 when it creates and 200 when it finds: one method is
+            # still enough as long as every success returns the same schema.
+            if not success or len({schema for _, schema in success}) != 1:
+                raise SystemExit(
+                    f"{operation['operationId']} has {len(success)} success responses"
+                    " with different schemas"
+                    if success
+                    else f"{operation['operationId']} has no success response"
+                )
             methods.append(
                 {
                     "name": method_name(operation["operationId"]),
@@ -196,9 +311,9 @@ def render_method(m: dict[str, Any], aw: str) -> list[str]:
     for p in m["query_params"] + m["header_params"]:
         t = py_type(p.get("schema", {}))
         if p.get("required"):
-            required.append(f"{snake(p['name'])}: {t}")
+            required.append(f"{arg_name(p)}: {t}")
         else:
-            optional.append(f"{snake(p['name'])}: {t} | None = None")
+            optional.append(f"{arg_name(p)}: {t} | None = None")
     if required or optional:
         args.append("*")
     args.extend(required + optional)
@@ -216,8 +331,8 @@ def render_method(m: dict[str, Any], aw: str) -> list[str]:
     if m["summary"]:
         doc = f"{m['summary']}\n\n        {doc}"
     out.append(f'        """{doc}"""')
-    query = ", ".join(f'"{p["name"]}": {snake(p["name"])}' for p in m["query_params"])
-    headers = ", ".join(f'"{p["name"]}": {snake(p["name"])}' for p in m["header_params"])
+    query = ", ".join(f'"{p["name"]}": {arg_name(p)}' for p in m["query_params"])
+    headers = ", ".join(f'"{p["name"]}": {arg_name(p)}' for p in m["header_params"])
     call = (
         f"        data = {aw}self._transport.request(\n"
         f'            "{m["http"]}",\n'
@@ -294,7 +409,7 @@ def generate_models(spec_path: Path) -> str:
 
 def main() -> None:
     check = "--check" in sys.argv
-    spec = lift_inline_schemas(strip_string_formats(json.loads(SPEC.read_text())))
+    spec = lift_inline_schemas(open_enums(strip_string_formats(json.loads(SPEC.read_text()))))
     with tempfile.TemporaryDirectory() as tmp:
         spec_path = Path(tmp) / "sdk-v1.json"
         spec_path.write_text(json.dumps(spec))

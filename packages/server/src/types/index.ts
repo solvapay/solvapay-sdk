@@ -38,6 +38,20 @@ export type {
   CreditActivityEntry,
   CreditActivityResult,
   GetHistoryResult,
+  ActingFor,
+  SdkInvoice,
+  SdkInvoicePayment,
+  SdkInvoiceList,
+  CreateInvoiceRequest,
+  ListInvoicesQuery,
+  RecordInvoicePaymentRequest,
+  RecordInvoicePaymentResult,
+  MarkInvoiceIssuedRequest,
+  SdkManagedMerchant,
+  SdkManagedMerchantList,
+  CreateManagedMerchantRequest,
+  ListManagedMerchantsQuery,
+  SetMerchantPayeeRequest,
 } from './client'
 // Re-export SolvaPayClient interface from types/client.ts
 export type { SolvaPayClient } from './client'
@@ -76,5 +90,7 @@ export type {
   WebhookEventForType,
   WebhookEventObjectMap,
   CustomerWebhookObject,
+  InvoiceWebhookObject,
+  WebhookEventDataExtrasMap,
   WebhookProduct,
 } from './webhook'

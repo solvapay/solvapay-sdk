@@ -43,7 +43,7 @@ describe('protected resource metadata and the challenge', () => {
     expect(
       protectedResourceMetadata({
         ...RESOURCE,
-        serverName: 'Opper',
+        serverName: 'Acme',
         documentation: 'https://docs.test',
       }),
     ).toEqual({
@@ -51,7 +51,7 @@ describe('protected resource metadata and the challenge', () => {
       authorization_servers: [ISSUER],
       scopes_supported: ['usage'],
       bearer_methods_supported: ['header'],
-      resource_name: 'Opper',
+      resource_name: 'Acme',
       resource_documentation: 'https://docs.test',
     })
   })

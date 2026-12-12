@@ -1,5 +1,11 @@
 # @solvapay/init
 
+## 0.6.2
+
+### Patch Changes
+
+- 4a9e12d: `solvapay init` in a TypeScript project now ends with concrete next steps: how to load `.env`, the quick-start guide (or the MCP guide and `verify` with `--features mcp`), and `doctor`. `doctor` drops its `SOLVAPAY_DEBUG defaults` line, since an unset `SOLVAPAY_DEBUG` now means off everywhere in `@solvapay/server`.
+
 ## 0.6.1
 
 ### Patch Changes
