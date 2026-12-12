@@ -1,6 +1,7 @@
 // SolvaPay's agent endpoints, called with the merchant's secret key: authorize
 // before a paid call, complete after it, and usage reports for reconciliation.
 // Everything between runs in SolvaPay (DEV-1126); this is transport and types.
+import { SolvaPayError } from '@solvapay/core'
 import { isRecord, requireBoolean, requireInteger, requireString } from './guards'
 
 /** Why SolvaPay refused a call; the sentence for the human comes with it. */
@@ -176,6 +177,26 @@ export interface SolvaPayAgentClient {
   reportUsage(body: UsageReport): Promise<UsageReportResponse>
 }
 
+/**
+ * A reference as one path segment: percent-encoded, never empty, and never
+ * with a `.` or `..` piece (split on `/` and `\`), which the URL parser, or a
+ * proxy that decodes `%2F` first, would read as a path step. The same check
+ * as the Python and Go SDKs.
+ */
+function pathSegment(ref: string): string {
+  const value = String(ref ?? '')
+  const dotPiece = value.split(/[\\/]/).find(isDotPiece)
+  if (value === '' || dotPiece !== undefined) {
+    throw new SolvaPayError(
+      value === ''
+        ? 'A path parameter is empty'
+        : `A path parameter cannot contain "${dotPiece}" as a path step`,
+      { code: 'invalid_argument' },
+    )
+  }
+  return encodeURIComponent(value)
+}
+
 export class AgentApiError extends Error {
   constructor(
     message: string,
@@ -262,7 +283,7 @@ export function createSolvaPayAgentClient(options: {
       ),
     complete: async (callRef, input) =>
       parseCompleteResponse(
-        await post<unknown>(`/v1/sdk/agent/calls/${encodeURIComponent(callRef)}/complete`, input),
+        await post<unknown>(`/v1/sdk/agent/calls/${pathSegment(callRef)}/complete`, input),
       ),
     reportUsage: async body =>
       parseUsageReportResponse(await post<unknown>('/v1/sdk/agent/usage-reports', body)),
@@ -385,4 +406,19 @@ function parseMoney(value: unknown, label: string): MoneyAmount {
     amount: requireString(value.amount, `${label}.amount`),
     currency: requireString(value.currency, `${label}.currency`),
   }
+}
+
+/**
+ * True when a piece reads as `.` or `..` to the URL parser, or to an upstream
+ * that decodes the path once: written plainly or with `%2e`, with tabs or
+ * newlines inside (the URL parser drops them), or followed by `;` (`..;`,
+ * which some servers also read as `..`), `?` or `#`, which end the path once
+ * decoded.
+ */
+function isDotPiece(piece: string): boolean {
+  const plain = piece
+    .replace(/[\t\n\r]/g, '')
+    .replace(/%2e/gi, '.')
+    .replace(/[;?#][\s\S]*$/, '')
+  return plain === '.' || plain === '..'
 }

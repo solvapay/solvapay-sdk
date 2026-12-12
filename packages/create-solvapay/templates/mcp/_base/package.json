@@ -19,7 +19,7 @@
     "@solvapay/mcp": "0.5.3",
     "@solvapay/mcp-core": "0.6.1",
     "@solvapay/react": "2.8.0",
-    "@solvapay/server": "2.14.0",
+    "@solvapay/server": "2.14.1",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "zod": "^4.3.6"
