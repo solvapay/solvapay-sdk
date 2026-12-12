@@ -104,11 +104,11 @@ func NewClient(config Config) (*Client, error) {
 // "one level up".
 func PathSegment(value string) (string, error) {
 	if value == "" {
-		return "", newError("invalid_argument", "A path parameter is empty")
+		return "", refusedInput("A path parameter is empty")
 	}
 	for _, piece := range strings.FieldsFunc(value, func(r rune) bool { return r == '/' || r == '\\' }) {
 		if isDotPiece(piece) {
-			return "", newError("invalid_argument", `A path parameter cannot contain "`+piece+`" as a path step`)
+			return "", refusedInput(`A path parameter cannot contain "` + piece + `" as a path step`)
 		}
 	}
 	return encodeURIComponent(value), nil
@@ -145,6 +145,11 @@ func encodeURIComponent(value string) string {
 		b.WriteByte(hex[c&15])
 	}
 	return b.String()
+}
+
+// refusedInput is the invalid_argument error for a value the caller sent.
+func refusedInput(message string) *Error {
+	return &Error{Code: "invalid_argument", Message: message, refusedInput: true}
 }
 
 // Request sends one API request and returns its JSON body (nil for an empty
