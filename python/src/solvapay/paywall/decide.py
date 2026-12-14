@@ -315,9 +315,15 @@ class Paywall:
                 self._claims[key] = claimed
                 if claimed <= remaining:
                     within = True
-                    self._limits[key] = _CacheEntry(
-                        remaining=remaining - claimed, timestamp=time.monotonic(), limits=limits
-                    )
+                    # A free-limited check the plan answered counts down the
+                    # plan's meter, which other tools cache under their own key:
+                    # caching it here too would count the same units down twice.
+                    if free_limit is None or _allowed_by_free_limit(free_limit, limits):
+                        self._limits[key] = _CacheEntry(
+                            remaining=remaining - claimed,
+                            timestamp=time.monotonic(),
+                            limits=limits,
+                        )
                 else:
                     within = False
             else:
