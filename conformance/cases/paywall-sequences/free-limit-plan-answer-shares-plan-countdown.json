@@ -1,0 +1,242 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-sequences",
+  "case": "free-limit-plan-answer-shares-plan-countdown",
+  "description": "When the plan answers a free-limited check (its meter is not the free one), the units left are cached once, under the plan's meter, and the free-limited tool and a paid tool on that meter count the same number down. A plan answer with one unit left gates the next call on either tool from the cache, and the call after that asks the API again.",
+  "setup": {
+    "productRef": "prd_sequences"
+  },
+  "steps": [
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:00.000Z",
+      "args": {
+        "customerRef": "cus_SEQ29",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 3,
+            "planRef": "pln_pro",
+            "meterName": "requests"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ29"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ29",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 1,
+                "scope": "lifetime"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:01.000Z",
+      "args": {
+        "customerRef": "cus_SEQ29",
+        "meter": "requests"
+      },
+      "api": [],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ29"
+        },
+        "apiCalls": []
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:02.000Z",
+      "args": {
+        "customerRef": "cus_SEQ29",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ29"
+        },
+        "apiCalls": []
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:03.000Z",
+      "args": {
+        "customerRef": "cus_SEQ29",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 1,
+            "planRef": "pln_pro",
+            "meterName": "requests"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ29"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ29",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 1,
+                "scope": "lifetime"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:04.000Z",
+      "args": {
+        "customerRef": "cus_SEQ29",
+        "meter": "requests"
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/usages",
+          "body": {
+            "reference": "usage_1",
+            "success": true
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "gate",
+          "customerRef": "cus_SEQ29",
+          "gate": {
+            "kind": "payment_required",
+            "product": "prd_sequences",
+            "checkoutUrl": "",
+            "message": "You've reached the included usage for this period. Call the `account` tool with view: 'checkout'.",
+            "planRef": "pln_pro",
+            "meterName": "requests",
+            "reason": "limit_reached",
+            "nextAction": "checkout",
+            "remainingCalls": 0
+          }
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/usages",
+            "body": {
+              "customerRef": "cus_SEQ29",
+              "actionType": "api_call",
+              "units": 1,
+              "outcome": "paywall",
+              "productRef": "prd_sequences",
+              "duration": 0,
+              "idempotencyKey": "solvapay_1797253204000_<random>:paywall",
+              "metadata": {
+                "action": "requests",
+                "requestId": "solvapay_1797253204000_<random>"
+              },
+              "timestamp": "2026-12-14T13:00:04.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:05.000Z",
+      "args": {
+        "customerRef": "cus_SEQ29",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": -1,
+            "planRef": "pln_pro"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ29"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ29",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 1,
+                "scope": "lifetime"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

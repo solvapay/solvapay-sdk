@@ -235,24 +235,75 @@ describe('freeLimit — decide + trackUsage', () => {
     expect(event.metadata.usageClass).toBe('included')
   })
 
-  it('does not cache a free-limited check that the plan answered', async () => {
-    // A plan answer counts down the plan's meter, which a paid tool on the
-    // same plan caches under its own key: caching it here too would count
-    // the same units down twice.
-    const api = client({
-      checkLimits: vi
-        .fn()
-        .mockResolvedValue({ withinLimits: true, remaining: 5, meterName: 'requests' }),
+  describe('a check the plan answered counts down the plan meter once', () => {
+    const planAnswer = (remaining: number) => ({
+      withinLimits: true,
+      remaining,
+      planRef: 'pln_pro',
+      meterName: 'requests',
     })
-    const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
+    const freeCall = { product: 'prd_api', freeLimit: FREE_LIMIT }
+    const paidCall = { product: 'prd_api', meterName: 'requests' }
+    const who = { auth: { customer_ref: 'cus_free' } }
 
-    for (let i = 0; i < 2; i++) {
-      await solvaPay.paywall.decide(
-        { auth: { customer_ref: 'cus_free' } },
-        { product: 'prd_api', freeLimit: FREE_LIMIT },
-      )
-    }
+    it('gates an overlapping call once a capped plan has no units left', async () => {
+      // Call B starts after A's check resolved but before A's usage is
+      // recorded, so the API would still answer remaining: 1.
+      const api = client({ checkLimits: vi.fn().mockResolvedValue(planAnswer(1)) })
+      const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
 
-    expect(api.checkLimits).toHaveBeenCalledTimes(2)
+      const a = await solvaPay.paywall.decide(who, freeCall)
+      const b = await solvaPay.paywall.decide(who, freeCall)
+
+      expect(a.outcome).toBe('allow')
+      expect(b.outcome).toBe('gate')
+      expect(api.checkLimits).toHaveBeenCalledTimes(1)
+    })
+
+    it('shares one countdown with a paid tool on the same plan meter', async () => {
+      const api = client({ checkLimits: vi.fn().mockResolvedValue(planAnswer(3)) })
+      const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
+
+      await solvaPay.paywall.decide(who, freeCall) // fetch: 3, claims 1
+      await solvaPay.paywall.decide(who, paidCall) // cache: 1 left
+      await solvaPay.paywall.decide(who, freeCall) // cache: 0 left, entry dropped
+      expect(api.checkLimits).toHaveBeenCalledTimes(1)
+
+      await solvaPay.paywall.decide(who, paidCall)
+      expect(api.checkLimits).toHaveBeenCalledTimes(2)
+    })
+
+    it("replaces a paid tool's older entry for the plan meter", async () => {
+      const checkLimits = vi
+        .fn()
+        .mockResolvedValueOnce(planAnswer(5))
+        .mockResolvedValueOnce(planAnswer(2))
+        .mockResolvedValue(planAnswer(9))
+      const api = client({ checkLimits })
+      const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
+
+      await solvaPay.paywall.decide(who, paidCall) // fetch: 5, caches 4
+      await solvaPay.paywall.decide(who, freeCall) // fetch: 2, caches 1 for both
+      await solvaPay.paywall.decide(who, paidCall) // cache: 0 left, entry dropped
+      expect(checkLimits).toHaveBeenCalledTimes(2)
+
+      await solvaPay.paywall.decide(who, freeCall)
+      expect(checkLimits).toHaveBeenCalledTimes(3)
+    })
+
+    it('asks the API again after the last free unit, so the plan can answer', async () => {
+      const checkLimits = vi
+        .fn()
+        .mockResolvedValueOnce({ ...PREVIEW, remaining: 1, used: 4 })
+        .mockResolvedValue(planAnswer(-1))
+      const api = client({ checkLimits })
+      const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
+
+      await solvaPay.paywall.decide(who, freeCall)
+      const next = await solvaPay.paywall.decide(who, freeCall)
+
+      expect(next.outcome).toBe('allow')
+      expect(checkLimits).toHaveBeenCalledTimes(2)
+    })
   })
 })
