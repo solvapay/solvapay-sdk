@@ -32,7 +32,13 @@ import type {
 } from './types'
 import type { components } from './types/generated'
 import { createSolvaPayClient } from './client'
-import { PaywallError, SolvaPayPaywall, paywallErrorToClientPayload } from './paywall'
+import {
+  PaywallError,
+  SolvaPayPaywall,
+  allowedByFreeLimit,
+  paidMeterOf,
+  paywallErrorToClientPayload,
+} from './paywall'
 import { HttpAdapter, NextAdapter, McpAdapter, createAdapterHandler } from './adapters'
 import { SolvaPayError, getSolvaPayConfig } from '@solvapay/core'
 import { requireProductRef, resolveProductRef } from './resolve-product-ref'
@@ -1158,11 +1164,12 @@ export function createSolvaPay(config?: CreateSolvaPayConfig): SolvaPay {
           const productRef = requireProductRef(
             decideMetadata.product || metadata.product || product,
           )
+          // A plan-allowed call on a free-limited tool bills on the plan's
+          // meter; only a call the free allowance allowed is free.
+          const isFree = allowedByFreeLimit(decideMetadata, decision.limits)
           const meterName =
             decision.limits.meterName ||
-            decideMetadata.meterName ||
-            decideMetadata.usageType ||
-            'requests'
+            (isFree ? decideMetadata.freeLimit!.meter : paidMeterOf(decideMetadata))
           const customerRef = decision.customerRef
           const ctx = gateOptions.ctx
 
@@ -1186,7 +1193,6 @@ export function createSolvaPay(config?: CreateSolvaPayConfig): SolvaPay {
                     error: opts.error instanceof Error ? opts.error.message : String(opts.error),
                   }
                 : {}
-            const isFree = Boolean(decideMetadata.freeLimit)
             const usageClass =
               !isFree && outcome === 'success'
                 ? decision.consequence === 'overage'

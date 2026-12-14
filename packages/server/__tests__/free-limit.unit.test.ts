@@ -169,4 +169,27 @@ describe('freeLimit — decide + trackUsage', () => {
     expect(meta.toolName).toBe('preview_quote')
     expect(meta).not.toHaveProperty('usageClass')
   })
+
+  it('bills a call the plan allowed after the free allowance was spent', async () => {
+    const api = client({
+      // The backend falls through to the customer's plan once the allowance
+      // is spent and answers with the plan's meter (here none: unlimited).
+      checkLimits: vi.fn().mockResolvedValue({ withinLimits: true, remaining: -1 }),
+    })
+    const solvaPay = createSolvaPay({ apiClient: api })
+    const handler = vi.fn().mockResolvedValue({ ok: true })
+    const protectedHandler = await solvaPay
+      .payable({ product: 'prd_api', freeLimit: FREE_LIMIT, toolName: 'preview_quote' })
+      .function(handler)
+
+    await protectedHandler({ auth: { customer_ref: 'cus_free' } })
+
+    const event = (api.trackUsage as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+      metadata: Record<string, unknown>
+    }
+    expect(handler).toHaveBeenCalled()
+    expect(event.metadata).not.toHaveProperty('meterName')
+    expect(event.metadata.usageClass).toBe('included')
+    expect(JSON.stringify(event)).not.toContain('free-previews')
+  })
 })
