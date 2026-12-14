@@ -123,9 +123,9 @@ describe('freeLimit — decide + trackUsage', () => {
         metadata: expect.objectContaining({ usageClass: 'included' }),
       }),
     )
-    expect((api.trackUsage as ReturnType<typeof vi.fn>).mock.calls[0][0].metadata).not.toHaveProperty(
-      'meterName',
-    )
+    expect(
+      (api.trackUsage as ReturnType<typeof vi.fn>).mock.calls[0][0].metadata,
+    ).not.toHaveProperty('meterName')
   })
 
   it('stamps usageClass overage when decide consequence is overage', async () => {
@@ -191,5 +191,129 @@ describe('freeLimit — decide + trackUsage', () => {
     expect(event.metadata).not.toHaveProperty('meterName')
     expect(event.metadata.usageClass).toBe('included')
     expect(JSON.stringify(event)).not.toContain('free-previews')
+  })
+
+  it("bills a plan-allowed call on the payable's own meter when the API names none", async () => {
+    const api = client({
+      checkLimits: vi.fn().mockResolvedValue({ withinLimits: true, remaining: -1 }),
+    })
+    const solvaPay = createSolvaPay({ apiClient: api })
+    const protectedHandler = await solvaPay
+      .payable({ product: 'prd_api', meterName: 'searches', freeLimit: FREE_LIMIT })
+      .function(vi.fn().mockResolvedValue({ ok: true }))
+
+    await protectedHandler({ auth: { customer_ref: 'cus_free' } })
+
+    expect(api.checkLimits).toHaveBeenCalledWith(
+      expect.objectContaining({ meterName: 'free-previews', freeAllowance: FREE_LIMIT }),
+    )
+    const event = (api.trackUsage as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+      metadata: Record<string, unknown>
+    }
+    expect(event.metadata.action).toBe('searches')
+    expect(event.metadata.usageClass).toBe('included')
+    expect(event.metadata).not.toHaveProperty('meterName')
+  })
+
+  it("gate() bills a plan-allowed call on the payable's own meter when the API names none", async () => {
+    const api = client({
+      checkLimits: vi.fn().mockResolvedValue({ withinLimits: true, remaining: -1 }),
+    })
+    const solvaPay = createSolvaPay({ apiClient: api })
+    const result = await solvaPay
+      .payable({ product: 'prd_api', meterName: 'searches', freeLimit: FREE_LIMIT })
+      .gate(new Request('http://localhost/api/search'), { getCustomerRef: () => 'cus_free' })
+    if (result.kind !== 'allow') throw new Error('expected allow')
+
+    result.trackSuccess()
+    await vi.waitFor(() => expect(api.trackUsage).toHaveBeenCalled())
+
+    const event = (api.trackUsage as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+      metadata: Record<string, unknown>
+    }
+    expect(event.metadata.action).toBe('searches')
+    expect(event.metadata.usageClass).toBe('included')
+  })
+
+  describe('a check the plan answered counts down the plan meter once', () => {
+    const planAnswer = (remaining: number) => ({
+      withinLimits: true,
+      remaining,
+      planRef: 'pln_pro',
+      meterName: 'requests',
+    })
+    const freeCall = { product: 'prd_api', freeLimit: FREE_LIMIT }
+    const paidCall = { product: 'prd_api', meterName: 'requests' }
+    const who = { auth: { customer_ref: 'cus_free' } }
+
+    it('gates an overlapping call once a capped plan has no units left', async () => {
+      // Call B starts after A's check resolved but before A's usage is
+      // recorded, so the API would still answer remaining: 1.
+      const api = client({ checkLimits: vi.fn().mockResolvedValue(planAnswer(1)) })
+      const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
+
+      const a = await solvaPay.paywall.decide(who, freeCall)
+      const b = await solvaPay.paywall.decide(who, freeCall)
+
+      expect(a.outcome).toBe('allow')
+      expect(b.outcome).toBe('gate')
+      expect(api.checkLimits).toHaveBeenCalledTimes(1)
+    })
+
+    it('shares one countdown with a paid tool on the same plan meter', async () => {
+      const api = client({ checkLimits: vi.fn().mockResolvedValue(planAnswer(3)) })
+      const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
+
+      await solvaPay.paywall.decide(who, freeCall) // fetch: 3, claims 1
+      await solvaPay.paywall.decide(who, paidCall) // cache: 1 left
+      await solvaPay.paywall.decide(who, freeCall) // cache: 0 left, entry dropped
+      expect(api.checkLimits).toHaveBeenCalledTimes(1)
+
+      await solvaPay.paywall.decide(who, paidCall)
+      expect(api.checkLimits).toHaveBeenCalledTimes(2)
+    })
+
+    it('asks the API again once its own plan answer is older than the TTL', async () => {
+      // A paid tool keeps the plan meter's entry fresh, but the free tool
+      // follows it only for one TTL after its own check, so it sees a free
+      // allowance that renewed.
+      vi.useFakeTimers()
+      try {
+        const checkLimits = vi
+          .fn()
+          .mockResolvedValueOnce(planAnswer(5))
+          .mockResolvedValueOnce(planAnswer(5))
+          .mockResolvedValue(PREVIEW)
+        const api = client({ checkLimits })
+        const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 1_000 })
+
+        await solvaPay.paywall.decide(who, freeCall) // plan answer, alias set
+        vi.advanceTimersByTime(1_500)
+        await solvaPay.paywall.decide(who, paidCall) // fresh plan-meter entry
+        await solvaPay.paywall.decide(who, freeCall)
+
+        expect(checkLimits).toHaveBeenCalledTimes(3)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("replaces a paid tool's older entry for the plan meter", async () => {
+      const checkLimits = vi
+        .fn()
+        .mockResolvedValueOnce(planAnswer(5))
+        .mockResolvedValueOnce(planAnswer(2))
+        .mockResolvedValue(planAnswer(9))
+      const api = client({ checkLimits })
+      const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
+
+      await solvaPay.paywall.decide(who, paidCall) // fetch: 5, caches 4
+      await solvaPay.paywall.decide(who, freeCall) // fetch: 2, caches 1 for both
+      await solvaPay.paywall.decide(who, paidCall) // cache: 0 left, entry dropped
+      expect(checkLimits).toHaveBeenCalledTimes(2)
+
+      await solvaPay.paywall.decide(who, freeCall)
+      expect(checkLimits).toHaveBeenCalledTimes(3)
+    })
   })
 })

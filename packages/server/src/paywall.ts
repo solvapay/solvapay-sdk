@@ -229,8 +229,8 @@ export function allowedByFreeLimit(
 }
 
 /**
- * The meter a plan-allowed call is recorded on. With a `freeLimit` the
- * payable's `meterName` carries the free meter, which no plan counts on.
+ * The meter a plan-allowed call is recorded on: the payable's own
+ * `meterName`, or `requests`. Never the free meter, which no plan counts on.
  */
 export function paidMeterOf(
   metadata: Pick<PaywallMetadata, 'freeLimit' | 'meterName' | 'usageType'>,
@@ -265,6 +265,14 @@ export class SolvaPayPaywall {
   private userCustomerRefs = new Map<string, string>()
   private debug: boolean
   private limitsCache = new Map<string, LimitsCacheEntry>()
+  /**
+   * Free-meter cache key → the plan meter's key, set when the plan answered
+   * a free-limited check. The plan meter's entry is the one countdown that
+   * free-limited and paid tools on that meter share. An alias lasts one TTL
+   * from the free tool's own check, so it then asks the API again and sees a
+   * free allowance that renewed.
+   */
+  private limitsCacheAliases = new Map<string, { planKey: string; timestamp: number }>()
   private limitsCacheTTL: number
 
   constructor(
@@ -293,11 +301,13 @@ export class SolvaPayPaywall {
     if (mapped) aliases.add(mapped)
     if (!customerRef.startsWith('cus_')) aliases.add(`cus_${customerRef}`)
 
-    for (const key of [...this.limitsCache.keys()]) {
-      const [ref, prod] = key.split(':')
-      if (!ref || !aliases.has(ref)) continue
-      if (product && prod !== product) continue
-      this.limitsCache.delete(key)
+    for (const cache of [this.limitsCache, this.limitsCacheAliases]) {
+      for (const key of [...cache.keys()]) {
+        const [ref, prod] = key.split(':')
+        if (!ref || !aliases.has(ref)) continue
+        if (product && prod !== product) continue
+        cache.delete(key)
+      }
     }
   }
 
@@ -357,8 +367,13 @@ export class SolvaPayPaywall {
     }
 
     const limitsCacheKey = `${backendCustomerRef}:${product}:${usageType}`
-    const cachedLimits = this.limitsCache.get(limitsCacheKey)
+    // After the plan answered a free-limited check, count down the plan
+    // meter's entry: the one paid tools on that meter count down too.
     const now = Date.now()
+    const alias = this.limitsCacheAliases.get(limitsCacheKey)
+    const cacheKey =
+      alias && now - alias.timestamp < this.limitsCacheTTL ? alias.planKey : limitsCacheKey
+    const cachedLimits = this.limitsCache.get(cacheKey)
 
     let withinLimits: boolean
     let remaining: number
@@ -378,7 +393,7 @@ export class SolvaPayPaywall {
       if (cachedLimits.remaining > 0) {
         cachedLimits.remaining--
         if (cachedLimits.remaining <= 0) {
-          this.limitsCache.delete(limitsCacheKey)
+          this.limitsCache.delete(cacheKey)
         }
         withinLimits = true
         remaining = cachedLimits.remaining
@@ -387,12 +402,13 @@ export class SolvaPayPaywall {
         // Block one immediate follow-up request from cache, then force re-check next time.
         withinLimits = false
         remaining = 0
-        this.limitsCache.delete(limitsCacheKey)
+        this.limitsCache.delete(cacheKey)
       }
     } else {
       if (cachedLimits) {
-        this.limitsCache.delete(limitsCacheKey)
+        this.limitsCache.delete(cacheKey)
       }
+      this.limitsCacheAliases.delete(limitsCacheKey)
       const limitsCheck = await sharedLimitsFetchDeduplicator.deduplicate(
         limitsCacheKey,
         async () => {
@@ -433,13 +449,25 @@ export class SolvaPayPaywall {
         if (claimed <= limitsCheck.remaining) {
           remaining = limitsCheck.remaining - claimed
           withinLimits = true
-          this.limitsCache.set(limitsCacheKey, {
+          const entry: LimitsCacheEntry = {
             remaining,
             checkoutUrl,
             meterName: resolvedMeterName,
             timestamp: Date.now(),
             limits: limitsCheck,
-          })
+          }
+          if (metadata.freeLimit && !allowedByFreeLimit(metadata, limitsCheck)) {
+            // The plan answered: its units belong to the plan's meter. Cache
+            // them once, under that meter's key (replacing a paid tool's older
+            // entry), and point the free key at it.
+            const planKey = `${backendCustomerRef}:${product}:${
+              limitsCheck.meterName || paidMeterOf(metadata)
+            }`
+            this.limitsCache.set(planKey, entry)
+            this.limitsCacheAliases.set(limitsCacheKey, { planKey, timestamp: entry.timestamp })
+          } else {
+            this.limitsCache.set(limitsCacheKey, entry)
+          }
         } else {
           withinLimits = false
           remaining = 0
