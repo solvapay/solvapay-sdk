@@ -152,9 +152,11 @@ class Paywall:
         self._customers: dict[str, str] = {}
         self._customer_lookups: dict[str, asyncio.Future[str]] = {}
         self._limits: dict[str, _CacheEntry] = {}
-        # Free-meter key -> the plan meter's key, set when the plan answered a
-        # free-limited check: free-limited and paid tools share that countdown.
-        self._limit_aliases: dict[str, str] = {}
+        # Free-meter key -> (the plan meter's key, when), set when the plan
+        # answered a free-limited check: free-limited and paid tools share that
+        # countdown. An alias lasts one TTL from the free tool's own check, so it
+        # then asks the API again and sees a free allowance that renewed.
+        self._limit_aliases: dict[str, tuple[str, float]] = {}
         self._limits_fetches: dict[str, asyncio.Future[Json]] = {}
         self._claims: dict[str, int] = {}
 
@@ -284,9 +286,10 @@ class Paywall:
         key = f"{backend_ref}:{product}:{usage_type}"
         # After the plan answered a free-limited check, count down the plan
         # meter's entry: the one paid tools on that meter count down too.
-        cache_key = self._limit_aliases.get(key, key)
-        cached = self._limits.get(cache_key)
         now = time.monotonic()
+        alias = self._limit_aliases.get(key)
+        cache_key = alias[0] if alias and now - alias[1] < self.limits_cache_ttl else key
+        cached = self._limits.get(cache_key)
 
         limits: Json
         if cached and now - cached.timestamp < self.limits_cache_ttl:
@@ -333,12 +336,7 @@ class Paywall:
                         plan_meter = get(limits, "meterName") or _paid_meter(meter, free_limit)
                         plan_key = f"{backend_ref}:{product}:{plan_meter}"
                         self._limits[plan_key] = entry
-                        self._limit_aliases[key] = plan_key
-                    elif free_limit and entry.remaining == 0:
-                        # The last free unit: the next call asks the API, which
-                        # checks the plan once the allowance is spent. Drop what a
-                        # caller sharing this check cached before.
-                        self._limits.pop(key, None)
+                        self._limit_aliases[key] = (plan_key, entry.timestamp)
                     else:
                         self._limits[key] = entry
                 else:
