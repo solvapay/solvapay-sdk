@@ -1,0 +1,173 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-sequences",
+  "case": "free-limit-plan-answer-is-not-cached",
+  "description": "A free-limited check that the plan answered (its meter is not the free one) is not cached: the plan's units are counted down by every tool that bills that meter, so the next free-limited call asks the API again. A check the free allowance answered is still cached.",
+  "setup": {
+    "productRef": "prd_sequences"
+  },
+  "steps": [
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:00.000Z",
+      "args": {
+        "customerRef": "cus_SEQ29",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 5,
+            "planRef": "pln_pro",
+            "meterName": "requests"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ29"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ29",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 1,
+                "scope": "lifetime"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:01.000Z",
+      "args": {
+        "customerRef": "cus_SEQ29",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 4,
+            "planRef": "pln_pro",
+            "meterName": "requests"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ29"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ29",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 1,
+                "scope": "lifetime"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:02.000Z",
+      "args": {
+        "customerRef": "cus_SEQ30",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 3,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 3,
+            "used": 0,
+            "limit": 3,
+            "meterName": "free-searches"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ30"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ30",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 3,
+                "scope": "lifetime"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:03.000Z",
+      "args": {
+        "customerRef": "cus_SEQ30",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 3,
+          "scope": "lifetime"
+        }
+      },
+      "api": [],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ30"
+        },
+        "apiCalls": []
+      }
+    }
+  ]
+}

@@ -1048,12 +1048,13 @@ export function createSolvaPay(config?: CreateSolvaPayConfig): SolvaPay {
     payable(options: PayableOptions = {}): PayableFunction {
       const product = resolveProductRef(options.productRef || options.product)
 
-      const usageType =
-        options.freeLimit?.meter || options.meterName || options.usageType || 'requests'
+      // The payable's own meter. With a `freeLimit`, `decide()` checks the
+      // free meter instead, and a call the plan allows bills on this one.
+      const meterName = options.meterName || options.usageType || 'requests'
       const metadata = {
         product,
-        meterName: usageType,
-        usageType,
+        meterName,
+        usageType: meterName,
         ...(options.toolName ? { toolName: options.toolName } : {}),
         ...(options.freeLimit ? { freeLimit: options.freeLimit } : {}),
       }

@@ -123,9 +123,9 @@ describe('freeLimit — decide + trackUsage', () => {
         metadata: expect.objectContaining({ usageClass: 'included' }),
       }),
     )
-    expect((api.trackUsage as ReturnType<typeof vi.fn>).mock.calls[0][0].metadata).not.toHaveProperty(
-      'meterName',
-    )
+    expect(
+      (api.trackUsage as ReturnType<typeof vi.fn>).mock.calls[0][0].metadata,
+    ).not.toHaveProperty('meterName')
   })
 
   it('stamps usageClass overage when decide consequence is overage', async () => {
@@ -191,5 +191,68 @@ describe('freeLimit — decide + trackUsage', () => {
     expect(event.metadata).not.toHaveProperty('meterName')
     expect(event.metadata.usageClass).toBe('included')
     expect(JSON.stringify(event)).not.toContain('free-previews')
+  })
+
+  it("bills a plan-allowed call on the payable's own meter when the API names none", async () => {
+    const api = client({
+      checkLimits: vi.fn().mockResolvedValue({ withinLimits: true, remaining: -1 }),
+    })
+    const solvaPay = createSolvaPay({ apiClient: api })
+    const protectedHandler = await solvaPay
+      .payable({ product: 'prd_api', meterName: 'searches', freeLimit: FREE_LIMIT })
+      .function(vi.fn().mockResolvedValue({ ok: true }))
+
+    await protectedHandler({ auth: { customer_ref: 'cus_free' } })
+
+    expect(api.checkLimits).toHaveBeenCalledWith(
+      expect.objectContaining({ meterName: 'free-previews', freeAllowance: FREE_LIMIT }),
+    )
+    const event = (api.trackUsage as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+      metadata: Record<string, unknown>
+    }
+    expect(event.metadata.action).toBe('searches')
+    expect(event.metadata.usageClass).toBe('included')
+    expect(event.metadata).not.toHaveProperty('meterName')
+  })
+
+  it("gate() bills a plan-allowed call on the payable's own meter when the API names none", async () => {
+    const api = client({
+      checkLimits: vi.fn().mockResolvedValue({ withinLimits: true, remaining: -1 }),
+    })
+    const solvaPay = createSolvaPay({ apiClient: api })
+    const result = await solvaPay
+      .payable({ product: 'prd_api', meterName: 'searches', freeLimit: FREE_LIMIT })
+      .gate(new Request('http://localhost/api/search'), { getCustomerRef: () => 'cus_free' })
+    if (result.kind !== 'allow') throw new Error('expected allow')
+
+    result.trackSuccess()
+    await vi.waitFor(() => expect(api.trackUsage).toHaveBeenCalled())
+
+    const event = (api.trackUsage as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+      metadata: Record<string, unknown>
+    }
+    expect(event.metadata.action).toBe('searches')
+    expect(event.metadata.usageClass).toBe('included')
+  })
+
+  it('does not cache a free-limited check that the plan answered', async () => {
+    // A plan answer counts down the plan's meter, which a paid tool on the
+    // same plan caches under its own key: caching it here too would count
+    // the same units down twice.
+    const api = client({
+      checkLimits: vi
+        .fn()
+        .mockResolvedValue({ withinLimits: true, remaining: 5, meterName: 'requests' }),
+    })
+    const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
+
+    for (let i = 0; i < 2; i++) {
+      await solvaPay.paywall.decide(
+        { auth: { customer_ref: 'cus_free' } },
+        { product: 'prd_api', freeLimit: FREE_LIMIT },
+      )
+    }
+
+    expect(api.checkLimits).toHaveBeenCalledTimes(2)
   })
 })

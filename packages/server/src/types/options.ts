@@ -98,8 +98,9 @@ export interface PayableOptions {
   productRef?: string
 
   /**
-   * SDK-only free-tool allowance. When set, this meter's name wins over
-   * `meterName` / `usageType`, and `checkLimits` sends a `freeAllowance` block.
+   * SDK-only free-tool allowance. When set, `checkLimits` checks this meter
+   * and sends a `freeAllowance` block. Once the allowance is spent, a call the
+   * plan allows is recorded on `meterName` (or `requests`).
    */
   freeLimit?: FreeLimit
 
@@ -171,4 +172,3 @@ export interface NextAdapterOptions {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   transformResponse?: (result: any) => any
 }
-
