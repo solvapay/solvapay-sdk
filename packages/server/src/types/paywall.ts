@@ -65,7 +65,8 @@ export interface PaywallMetadata {
   toolName?: string
   /**
    * SDK-only free-tool allowance. When set, `decide()` sends this as
-   * `freeAllowance` and the free meter wins over `meterName`.
+   * `freeAllowance` and checks the free meter rather than `meterName`. A call
+   * the plan allows is still recorded on `meterName` (or `requests`).
    */
   freeLimit?: FreeLimit
 }
