@@ -213,12 +213,40 @@ export interface ProtectHandlerContext {
  */
 const EXTRA_FORWARD_KEY = '__solvapayExtra' as const
 
+/**
+ * Whether the free allowance, not a plan, allowed this call. The backend
+ * answers a call inside the allowance with the free meter's name; once the
+ * allowance is spent, a customer with a purchase is checked against the plan,
+ * which answers with the plan's meter or none. Only a free-allowed call is
+ * stamped with the free meter, which billing leaves out of paid usage.
+ */
+export function allowedByFreeLimit(
+  metadata: Pick<PaywallMetadata, 'freeLimit'>,
+  limits?: { meterName?: string } | null,
+): boolean {
+  if (!metadata.freeLimit) return false
+  return limits?.meterName?.toLowerCase() === metadata.freeLimit.meter.toLowerCase()
+}
+
+/**
+ * The meter a plan-allowed call is recorded on. With a `freeLimit` the
+ * payable's `meterName` carries the free meter, which no plan counts on.
+ */
+export function paidMeterOf(
+  metadata: Pick<PaywallMetadata, 'freeLimit' | 'meterName' | 'usageType'>,
+): string {
+  const requested = metadata.meterName || metadata.usageType
+  if (!requested || requested === metadata.freeLimit?.meter) return 'requests'
+  return requested
+}
+
 function trackUsageExtra(
   metadata: PaywallMetadata,
   outcome: 'success' | 'paywall' | 'fail',
   consequence?: 'overage',
+  limits?: { meterName?: string },
 ): { meterName?: string; usageClass?: 'included' | 'overage' } | undefined {
-  if (metadata.freeLimit) {
+  if (metadata.freeLimit && allowedByFreeLimit(metadata, limits)) {
     return { meterName: metadata.freeLimit.meter }
   }
   if (outcome === 'success') {
@@ -514,8 +542,9 @@ export class SolvaPayPaywall {
     args: TArgs,
   ): Promise<TResult> {
     const product = this.resolveProduct(metadata)
-    const usageType =
-      metadata.freeLimit?.meter || metadata.meterName || metadata.usageType || 'requests'
+    const usageType = allowedByFreeLimit(metadata, decision.limits)
+      ? metadata.freeLimit!.meter
+      : paidMeterOf(metadata)
     const requestId = decision.requestId
     const startTime = Date.now()
 
@@ -541,7 +570,7 @@ export class SolvaPayPaywall {
         requestId,
         latencyMs,
         metadata.toolName,
-        trackUsageExtra(metadata, 'success', decision.consequence),
+        trackUsageExtra(metadata, 'success', decision.consequence, decision.limits),
       )
       return result
     } catch (error) {
@@ -561,7 +590,7 @@ export class SolvaPayPaywall {
           requestId,
           latencyMs,
           metadata.toolName,
-          trackUsageExtra(metadata, 'fail'),
+          trackUsageExtra(metadata, 'fail', undefined, decision.limits),
         )
       }
       throw error
