@@ -72,8 +72,9 @@ type Paywall struct {
 	limits        map[string]*limitsEntry
 	// limitAliases maps a free-meter key to the plan meter's key, set when the
 	// plan answered a free-limited check: free-limited and paid tools on that
-	// meter count down one entry.
-	limitAliases  map[string]string
+	// meter count down one entry. An alias lasts one TTL from the free tool's
+	// own check, so it then asks the API again and sees a renewed allowance.
+	limitAliases  map[string]limitAlias
 	limitsFetches map[string]*limitsFetch
 }
 
@@ -96,7 +97,7 @@ func NewPaywall(client *Client, options PaywallOptions) (*Paywall, error) {
 		userCustomers:   map[string]string{},
 		userLookups:     map[string]*flight[string]{},
 		limits:          map[string]*limitsEntry{},
-		limitAliases:    map[string]string{},
+		limitAliases:    map[string]limitAlias{},
 		limitsFetches:   map[string]*limitsFetch{},
 	}
 	if p.productRef == "" {
@@ -119,6 +120,11 @@ type flight[T any] struct {
 	done  chan struct{}
 	value T
 	err   error
+}
+
+type limitAlias struct {
+	planKey string
+	at      time.Time
 }
 
 type limitsEntry struct {
@@ -421,8 +427,8 @@ func (p *Paywall) claimLimits(ctx context.Context, key, keyPrefix string, body m
 	// After the plan answered a free-limited check, count down the plan
 	// meter's entry: the one paid tools on that meter count down too.
 	cacheKey := key
-	if planKey, ok := p.limitAliases[key]; ok {
-		cacheKey = planKey
+	if alias, ok := p.limitAliases[key]; ok && p.now().Sub(alias.at) < p.ttl {
+		cacheKey = alias.planKey
 	}
 	if cached, ok := p.limits[cacheKey]; ok && p.now().Sub(cached.at) < p.ttl {
 		defer p.mu.Unlock()
@@ -468,10 +474,7 @@ func (p *Paywall) claimLimits(ctx context.Context, key, keyPrefix string, body m
 						planMeter = jsString(name)
 					}
 					p.limits[keyPrefix+planMeter] = entry
-					p.limitAliases[key] = keyPrefix + planMeter
-				case freeLimit != nil && entry.remaining == 0:
-					// The last free unit: the next call asks the API, which
-					// checks the plan once the allowance is spent.
+					p.limitAliases[key] = limitAlias{planKey: keyPrefix + planMeter, at: entry.at}
 				default:
 					p.limits[key] = entry
 				}
