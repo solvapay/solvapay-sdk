@@ -176,6 +176,7 @@
     "paywall-sequences/errors-missing-product.json": "sha256:39b865bca978a4fdda2295b96a4ee38ce473252f433fc255b0f811294105771c",
     "paywall-sequences/errors-paid-call-check-limits-fails.json": "sha256:05ea5644640b44038fb57dceef2d95a1ac60cd463acba59d3f292657018a8b84",
     "paywall-sequences/free-limit-needs-identity.json": "sha256:96333ba2d5ed2e09b86bb28c167386f91650d0e13938d20e418d7ee67dc94434",
+    "paywall-sequences/free-limit-spent-plan-allows-and-bills.json": "sha256:187941f3a64e4e17002291e1e30eec5396ab742ed4184a5498cd00dc679a5490",
     "paywall-sequences/gated-call-records-paywall-event.json": "sha256:1ef223db0cfc7827e42ca5c89ec3c3bf8e8701cff2e93d3e183da3378f5bf68f",
     "paywall-sequences/handler-failure-is-recorded-as-fail.json": "sha256:302643b97505cca5c9fbdb43369c233ed4cc5939ef32c556132becf954b6f21c",
     "paywall-sequences/handler-gates-itself.json": "sha256:a7b55efa7a88c9f15bb4dbd8f1409a4b21e8a77a6bf8bf051a43605148947515",

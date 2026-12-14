@@ -82,6 +82,19 @@ class FreeLimit:
         return out
 
 
+def _allowed_by_free_limit(free_limit: FreeLimit, limits: Json | None) -> bool:
+    """Whether the free allowance, not a plan, allowed the call."""
+    meter = get(limits, "meterName") if limits else None
+    return isinstance(meter, str) and meter.lower() == free_limit.meter.lower()
+
+
+def _paid_meter(meter: str | None, free_limit: FreeLimit | None) -> str:
+    """The meter a plan-allowed call is recorded on: never the free one."""
+    if not meter or (free_limit is not None and meter == free_limit.meter):
+        return "requests"
+    return meter
+
+
 @dataclass
 class PaywallDecision:
     """``allow``: run the handler. ``gate``: return ``gate`` to the caller instead."""
@@ -359,8 +372,14 @@ class Paywall:
         """Runs the handler for an ``allow`` and records ``success`` or ``fail``."""
         if not decision.allowed:
             raise SolvaPayError("run_allow needs an allow decision", code="invalid_argument")
-        usage_type = (free_limit.meter if free_limit else None) or meter or "requests"
+        # A call on a free-limited tool is free only when the free allowance
+        # allowed it: the API then answers with the free meter. Once the
+        # allowance is spent, a customer with a purchase is checked against the
+        # plan, which answers with the plan's meter or none, and that call bills.
+        free = free_limit is not None and _allowed_by_free_limit(free_limit, decision.limits)
+        usage_type = free_limit.meter if free and free_limit else _paid_meter(meter, free_limit)
         action = str(get(decision.limits, "meterName") or usage_type)
+        free_meter = free_limit.meter if free and free_limit else None
         started = time.monotonic()
         try:
             result = await handler()
@@ -375,7 +394,7 @@ class Paywall:
                 request_id=decision.request_id,
                 duration_ms=int((time.monotonic() - started) * 1000),
                 tool_name=tool_name,
-                usage=_Usage(meter_name=free_limit.meter if free_limit else None),
+                usage=_Usage(meter_name=free_meter),
             )
             raise
         await self.track_usage(
@@ -387,9 +406,9 @@ class Paywall:
             duration_ms=int((time.monotonic() - started) * 1000),
             tool_name=tool_name,
             usage=_Usage(
-                meter_name=free_limit.meter if free_limit else None,
+                meter_name=free_meter,
                 usage_class=None
-                if free_limit
+                if free_meter
                 else ("overage" if decision.consequence == "overage" else "included"),
             ),
         )
