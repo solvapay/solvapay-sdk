@@ -229,8 +229,8 @@ export function allowedByFreeLimit(
 }
 
 /**
- * The meter a plan-allowed call is recorded on. With a `freeLimit` the
- * payable's `meterName` carries the free meter, which no plan counts on.
+ * The meter a plan-allowed call is recorded on: the payable's own
+ * `meterName`, or `requests`. Never the free meter, which no plan counts on.
  */
 export function paidMeterOf(
   metadata: Pick<PaywallMetadata, 'freeLimit' | 'meterName' | 'usageType'>,
@@ -433,13 +433,18 @@ export class SolvaPayPaywall {
         if (claimed <= limitsCheck.remaining) {
           remaining = limitsCheck.remaining - claimed
           withinLimits = true
-          this.limitsCache.set(limitsCacheKey, {
-            remaining,
-            checkoutUrl,
-            meterName: resolvedMeterName,
-            timestamp: Date.now(),
-            limits: limitsCheck,
-          })
+          // A free-limited check the plan answered counts down the plan's
+          // meter, which other tools cache under their own key. Caching it
+          // under the free meter too would count the same units down twice.
+          if (!metadata.freeLimit || allowedByFreeLimit(metadata, limitsCheck)) {
+            this.limitsCache.set(limitsCacheKey, {
+              remaining,
+              checkoutUrl,
+              meterName: resolvedMeterName,
+              timestamp: Date.now(),
+              limits: limitsCheck,
+            })
+          }
         } else {
           withinLimits = false
           remaining = 0
