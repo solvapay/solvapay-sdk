@@ -70,6 +70,10 @@ type Paywall struct {
 	userCustomers map[string]string
 	userLookups   map[string]*flight[string]
 	limits        map[string]*limitsEntry
+	// limitAliases maps a free-meter key to the plan meter's key, set when the
+	// plan answered a free-limited check: free-limited and paid tools on that
+	// meter count down one entry.
+	limitAliases  map[string]string
 	limitsFetches map[string]*limitsFetch
 }
 
@@ -92,6 +96,7 @@ func NewPaywall(client *Client, options PaywallOptions) (*Paywall, error) {
 		userCustomers:   map[string]string{},
 		userLookups:     map[string]*flight[string]{},
 		limits:          map[string]*limitsEntry{},
+		limitAliases:    map[string]string{},
 		limitsFetches:   map[string]*limitsFetch{},
 	}
 	if p.productRef == "" {
@@ -390,33 +395,50 @@ func (p *Paywall) InvalidateLimits(customerRef, product string) {
 	if !strings.HasPrefix(customerRef, "cus_") {
 		aliases["cus_"+customerRef] = true
 	}
-	for key := range p.limits {
+	matches := func(key string) bool {
 		ref, rest, _ := strings.Cut(key, ":")
 		keyProduct, _, _ := strings.Cut(rest, ":")
-		if aliases[ref] && (product == "" || keyProduct == product) {
+		return aliases[ref] && (product == "" || keyProduct == product)
+	}
+	for key := range p.limits {
+		if matches(key) {
 			delete(p.limits, key)
+		}
+	}
+	for key := range p.limitAliases {
+		if matches(key) {
+			delete(p.limitAliases, key)
 		}
 	}
 }
 
 // claimLimits answers whether this caller may use a unit, from the cache or
 // one limits check shared with every caller that arrives while it runs.
-func (p *Paywall) claimLimits(ctx context.Context, key string, body map[string]any, freeLimit *FreeLimit) (map[string]any, bool, error) {
+// keyPrefix is the customer and product part of key; meter is the payable's
+// own meter, which a plan answer with no meter counts down.
+func (p *Paywall) claimLimits(ctx context.Context, key, keyPrefix string, body map[string]any, freeLimit *FreeLimit, meter string) (map[string]any, bool, error) {
 	p.mu.Lock()
-	if cached, ok := p.limits[key]; ok && p.now().Sub(cached.at) < p.ttl {
+	// After the plan answered a free-limited check, count down the plan
+	// meter's entry: the one paid tools on that meter count down too.
+	cacheKey := key
+	if planKey, ok := p.limitAliases[key]; ok {
+		cacheKey = planKey
+	}
+	if cached, ok := p.limits[cacheKey]; ok && p.now().Sub(cached.at) < p.ttl {
 		defer p.mu.Unlock()
 		if cached.remaining > 0 {
 			cached.remaining--
 			if cached.remaining <= 0 {
-				delete(p.limits, key)
+				delete(p.limits, cacheKey)
 			}
 			return cached.limits, true, nil
 		}
 		// The last unit was used: block one call from the cache, then re-check.
-		delete(p.limits, key)
+		delete(p.limits, cacheKey)
 		return cached.limits, false, nil
 	}
-	delete(p.limits, key)
+	delete(p.limits, cacheKey)
+	delete(p.limitAliases, key)
 	fetch, joined := p.limitsFetches[key]
 	if !joined {
 		fetch = &limitsFetch{flight: flight[map[string]any]{done: make(chan struct{})}}
@@ -433,14 +455,26 @@ func (p *Paywall) claimLimits(ctx context.Context, key string, body map[string]a
 		delete(p.limitsFetches, key)
 		// Every caller that shared this check has its ticket; the units they
 		// did not claim are counted down from the cache.
-		//
-		// A free-limited check the plan answered counts down the plan's meter,
-		// which other tools cache under their own key: caching it here too
-		// would count the same units down twice.
-		cacheable := freeLimit == nil || allowedByFreeLimit(freeLimit, limits)
-		if err == nil && cacheable && limits["withinLimits"] == true {
+		if err == nil && limits["withinLimits"] == true {
 			if remaining := limits["remaining"].(float64); remaining > 0 {
-				p.limits[key] = &limitsEntry{remaining: max(remaining-float64(fetch.claimed), 0), at: p.now(), limits: limits}
+				entry := &limitsEntry{remaining: max(remaining-float64(fetch.claimed), 0), at: p.now(), limits: limits}
+				switch {
+				case freeLimit != nil && !allowedByFreeLimit(freeLimit, limits):
+					// The plan answered: its units belong to the plan's meter.
+					// Cache them once, under that meter's key (replacing a paid
+					// tool's older entry), and point the free key at it.
+					planMeter := paidMeterOf(meter, freeLimit)
+					if name := jsGet(limits, "meterName"); jsTruthy(name) {
+						planMeter = jsString(name)
+					}
+					p.limits[keyPrefix+planMeter] = entry
+					p.limitAliases[key] = keyPrefix + planMeter
+				case freeLimit != nil && entry.remaining == 0:
+					// The last free unit: the next call asks the API, which
+					// checks the plan once the allowance is spent.
+				default:
+					p.limits[key] = entry
+				}
 			}
 		}
 		p.mu.Unlock()
@@ -501,7 +535,7 @@ func allowedByFreeLimit(freeLimit *FreeLimit, limits map[string]any) bool {
 
 // paidMeterOf is the meter a plan-allowed call is recorded on: never the free one.
 func paidMeterOf(meter string, freeLimit *FreeLimit) string {
-	if meter == "" || (freeLimit != nil && meter == freeLimit.Meter) {
+	if meter == "" || (freeLimit != nil && strings.EqualFold(meter, freeLimit.Meter)) {
 		return "requests"
 	}
 	return meter
@@ -543,7 +577,8 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 	if err != nil {
 		return Decision{}, err
 	}
-	key := backendRef + ":" + product + ":" + usageType
+	keyPrefix := backendRef + ":" + product + ":"
+	key := keyPrefix + usageType
 	body := map[string]any{
 		"customerRef":            backendRef,
 		"productRef":             product,
@@ -553,7 +588,7 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 	if freeLimit != nil {
 		body["freeAllowance"] = freeLimit.wire()
 	}
-	limits, within, err := p.claimLimits(ctx, key, body, freeLimit)
+	limits, within, err := p.claimLimits(ctx, key, keyPrefix, body, freeLimit, params.Meter)
 	if err != nil {
 		return Decision{}, err
 	}

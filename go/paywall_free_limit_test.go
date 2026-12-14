@@ -66,3 +66,16 @@ func TestRunAllowBillsACallThePlanAllowedAfterTheFreeLimit(t *testing.T) {
 		t.Fatalf("action = %v, want requests", metadata["action"])
 	}
 }
+
+func TestPaidMeterOfNeverReturnsTheFreeMeterInAnyCase(t *testing.T) {
+	free, err := (&FreeLimit{Meter: "Free-Searches", Cap: 1, Scope: "lifetime"}).normalised()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := paidMeterOf("Free-Searches", &free); got != "requests" {
+		t.Fatalf("paidMeterOf = %q, want requests", got)
+	}
+	if got := paidMeterOf("searches", &free); got != "searches" {
+		t.Fatalf("paidMeterOf = %q, want searches", got)
+	}
+}
