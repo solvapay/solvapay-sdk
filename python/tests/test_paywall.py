@@ -232,6 +232,43 @@ async def test_run_allow_records_success_with_its_usage_class() -> None:
 
 
 @respx.mock
+async def test_run_allow_marks_a_free_allowed_call_free() -> None:
+    free = FreeLimit(meter="free-search", cap=5, scope="lifetime")
+    respx.post(f"{BASE}/v1/sdk/limits").respond(200, json=limits(meterName="free-search"))
+    usage = respx.post(f"{BASE}/v1/sdk/usages").respond(200, json={"success": True})
+    pw = paywall()
+    decision = await pw.decide(customer_ref="cus_1", product="prd_1", free_limit=free)
+
+    async def handler() -> str:
+        return "done"
+
+    await pw.run_allow(decision, handler, product="prd_1", free_limit=free)
+    [body] = usage_bodies(usage)
+    assert body["metadata"]["meterName"] == "free-search"
+    assert "usageClass" not in body["metadata"]
+
+
+@respx.mock
+async def test_run_allow_bills_a_call_the_plan_allowed_after_the_free_limit() -> None:
+    # Once the allowance is spent, the API checks the customer's plan and
+    # answers with the plan's meter (here none: an unlimited plan).
+    free = FreeLimit(meter="free-search", cap=5, scope="lifetime")
+    respx.post(f"{BASE}/v1/sdk/limits").respond(200, json={"withinLimits": True, "remaining": -1})
+    usage = respx.post(f"{BASE}/v1/sdk/usages").respond(200, json={"success": True})
+    pw = paywall()
+    decision = await pw.decide(customer_ref="cus_1", product="prd_1", free_limit=free)
+
+    async def handler() -> str:
+        return "done"
+
+    await pw.run_allow(decision, handler, product="prd_1", free_limit=free)
+    [body] = usage_bodies(usage)
+    assert "meterName" not in body["metadata"]
+    assert body["metadata"]["usageClass"] == "included"
+    assert "free-search" not in json.dumps(body)
+
+
+@respx.mock
 async def test_run_allow_records_fail_and_reraises() -> None:
     respx.post(f"{BASE}/v1/sdk/limits").respond(200, json=limits())
     usage = respx.post(f"{BASE}/v1/sdk/usages").respond(200, json={"success": True})
