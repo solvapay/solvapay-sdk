@@ -268,9 +268,11 @@ export class SolvaPayPaywall {
   /**
    * Free-meter cache key → the plan meter's key, set when the plan answered
    * a free-limited check. The plan meter's entry is the one countdown that
-   * free-limited and paid tools on that meter share.
+   * free-limited and paid tools on that meter share. An alias lasts one TTL
+   * from the free tool's own check, so it then asks the API again and sees a
+   * free allowance that renewed.
    */
-  private limitsCacheAliases = new Map<string, string>()
+  private limitsCacheAliases = new Map<string, { planKey: string; timestamp: number }>()
   private limitsCacheTTL: number
 
   constructor(
@@ -367,9 +369,11 @@ export class SolvaPayPaywall {
     const limitsCacheKey = `${backendCustomerRef}:${product}:${usageType}`
     // After the plan answered a free-limited check, count down the plan
     // meter's entry: the one paid tools on that meter count down too.
-    const cacheKey = this.limitsCacheAliases.get(limitsCacheKey) ?? limitsCacheKey
-    const cachedLimits = this.limitsCache.get(cacheKey)
     const now = Date.now()
+    const alias = this.limitsCacheAliases.get(limitsCacheKey)
+    const cacheKey =
+      alias && now - alias.timestamp < this.limitsCacheTTL ? alias.planKey : limitsCacheKey
+    const cachedLimits = this.limitsCache.get(cacheKey)
 
     let withinLimits: boolean
     let remaining: number
@@ -460,12 +464,7 @@ export class SolvaPayPaywall {
               limitsCheck.meterName || paidMeterOf(metadata)
             }`
             this.limitsCache.set(planKey, entry)
-            this.limitsCacheAliases.set(limitsCacheKey, planKey)
-          } else if (metadata.freeLimit && remaining === 0) {
-            // The last free unit: the next call asks the API, which checks
-            // the plan once the allowance is spent. Drop what a caller
-            // sharing this check cached before.
-            this.limitsCache.delete(limitsCacheKey)
+            this.limitsCacheAliases.set(limitsCacheKey, { planKey, timestamp: entry.timestamp })
           } else {
             this.limitsCache.set(limitsCacheKey, entry)
           }

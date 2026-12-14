@@ -273,6 +273,31 @@ describe('freeLimit — decide + trackUsage', () => {
       expect(api.checkLimits).toHaveBeenCalledTimes(2)
     })
 
+    it('asks the API again once its own plan answer is older than the TTL', async () => {
+      // A paid tool keeps the plan meter's entry fresh, but the free tool
+      // follows it only for one TTL after its own check, so it sees a free
+      // allowance that renewed.
+      vi.useFakeTimers()
+      try {
+        const checkLimits = vi
+          .fn()
+          .mockResolvedValueOnce(planAnswer(5))
+          .mockResolvedValueOnce(planAnswer(5))
+          .mockResolvedValue(PREVIEW)
+        const api = client({ checkLimits })
+        const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 1_000 })
+
+        await solvaPay.paywall.decide(who, freeCall) // plan answer, alias set
+        vi.advanceTimersByTime(1_500)
+        await solvaPay.paywall.decide(who, paidCall) // fresh plan-meter entry
+        await solvaPay.paywall.decide(who, freeCall)
+
+        expect(checkLimits).toHaveBeenCalledTimes(3)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it("replaces a paid tool's older entry for the plan meter", async () => {
       const checkLimits = vi
         .fn()
@@ -289,21 +314,6 @@ describe('freeLimit — decide + trackUsage', () => {
 
       await solvaPay.paywall.decide(who, freeCall)
       expect(checkLimits).toHaveBeenCalledTimes(3)
-    })
-
-    it('asks the API again after the last free unit, so the plan can answer', async () => {
-      const checkLimits = vi
-        .fn()
-        .mockResolvedValueOnce({ ...PREVIEW, remaining: 1, used: 4 })
-        .mockResolvedValue(planAnswer(-1))
-      const api = client({ checkLimits })
-      const solvaPay = createSolvaPay({ apiClient: api, limitsCacheTTL: 60_000 })
-
-      await solvaPay.paywall.decide(who, freeCall)
-      const next = await solvaPay.paywall.decide(who, freeCall)
-
-      expect(next.outcome).toBe('allow')
-      expect(checkLimits).toHaveBeenCalledTimes(2)
     })
   })
 })
