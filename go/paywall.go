@@ -401,7 +401,7 @@ func (p *Paywall) InvalidateLimits(customerRef, product string) {
 
 // claimLimits answers whether this caller may use a unit, from the cache or
 // one limits check shared with every caller that arrives while it runs.
-func (p *Paywall) claimLimits(ctx context.Context, key string, body map[string]any) (map[string]any, bool, error) {
+func (p *Paywall) claimLimits(ctx context.Context, key string, body map[string]any, freeLimit *FreeLimit) (map[string]any, bool, error) {
 	p.mu.Lock()
 	if cached, ok := p.limits[key]; ok && p.now().Sub(cached.at) < p.ttl {
 		defer p.mu.Unlock()
@@ -433,7 +433,12 @@ func (p *Paywall) claimLimits(ctx context.Context, key string, body map[string]a
 		delete(p.limitsFetches, key)
 		// Every caller that shared this check has its ticket; the units they
 		// did not claim are counted down from the cache.
-		if err == nil && limits["withinLimits"] == true {
+		//
+		// A free-limited check the plan answered counts down the plan's meter,
+		// which other tools cache under their own key: caching it here too
+		// would count the same units down twice.
+		cacheable := freeLimit == nil || allowedByFreeLimit(freeLimit, limits)
+		if err == nil && cacheable && limits["withinLimits"] == true {
 			if remaining := limits["remaining"].(float64); remaining > 0 {
 				p.limits[key] = &limitsEntry{remaining: max(remaining-float64(fetch.claimed), 0), at: p.now(), limits: limits}
 			}
@@ -548,7 +553,7 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 	if freeLimit != nil {
 		body["freeAllowance"] = freeLimit.wire()
 	}
-	limits, within, err := p.claimLimits(ctx, key, body)
+	limits, within, err := p.claimLimits(ctx, key, body, freeLimit)
 	if err != nil {
 		return Decision{}, err
 	}
