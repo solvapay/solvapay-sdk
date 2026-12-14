@@ -152,6 +152,11 @@ class Paywall:
         self._customers: dict[str, str] = {}
         self._customer_lookups: dict[str, asyncio.Future[str]] = {}
         self._limits: dict[str, _CacheEntry] = {}
+        # Free-meter key -> (the plan meter's key, when), set when the plan
+        # answered a free-limited check: free-limited and paid tools share that
+        # countdown. An alias lasts one TTL from the free tool's own check, so it
+        # then asks the API again and sees a free allowance that renewed.
+        self._limit_aliases: dict[str, tuple[str, float]] = {}
         self._limits_fetches: dict[str, asyncio.Future[Json]] = {}
         self._claims: dict[str, int] = {}
 
@@ -232,10 +237,11 @@ class Paywall:
             aliases.add(self._customers[customer_ref])
         if not customer_ref.startswith("cus_"):
             aliases.add(f"cus_{customer_ref}")
-        for key in list(self._limits):
-            ref, _, rest = key.partition(":")
-            if ref in aliases and (product is None or rest.split(":", 1)[0] == product):
-                del self._limits[key]
+        for cache in (self._limits, self._limit_aliases):
+            for key in list(cache):
+                ref, _, rest = key.partition(":")
+                if ref in aliases and (product is None or rest.split(":", 1)[0] == product):
+                    del cache[key]
 
     async def _fetch_limits(self, key: str, body: Json) -> Json:
         pending = self._limits_fetches.get(key)
@@ -278,8 +284,12 @@ class Paywall:
 
         backend_ref = await self.ensure_customer(customer_ref, customer_ref)
         key = f"{backend_ref}:{product}:{usage_type}"
-        cached = self._limits.get(key)
+        # After the plan answered a free-limited check, count down the plan
+        # meter's entry: the one paid tools on that meter count down too.
         now = time.monotonic()
+        alias = self._limit_aliases.get(key)
+        cache_key = alias[0] if alias and now - alias[1] < self.limits_cache_ttl else key
+        cached = self._limits.get(cache_key)
 
         limits: Json
         if cached and now - cached.timestamp < self.limits_cache_ttl:
@@ -287,14 +297,15 @@ class Paywall:
             if cached.remaining > 0:
                 cached.remaining -= 1
                 if cached.remaining <= 0:
-                    del self._limits[key]
+                    del self._limits[cache_key]
                 within = True
             else:
                 # The last unit was used: block one call from the cache, then re-check.
                 within = False
-                del self._limits[key]
+                del self._limits[cache_key]
         else:
-            self._limits.pop(key, None)
+            self._limits.pop(cache_key, None)
+            self._limit_aliases.pop(key, None)
             body: Json = {
                 "customerRef": backend_ref,
                 "productRef": product,
@@ -315,9 +326,19 @@ class Paywall:
                 self._claims[key] = claimed
                 if claimed <= remaining:
                     within = True
-                    self._limits[key] = _CacheEntry(
+                    entry = _CacheEntry(
                         remaining=remaining - claimed, timestamp=time.monotonic(), limits=limits
                     )
+                    if free_limit and not _allowed_by_free_limit(free_limit, limits):
+                        # The plan answered: its units belong to the plan's meter.
+                        # Cache them once, under that meter's key (replacing a
+                        # paid tool's older entry), and point the free key at it.
+                        plan_meter = get(limits, "meterName") or _paid_meter(meter, free_limit)
+                        plan_key = f"{backend_ref}:{product}:{plan_meter}"
+                        self._limits[plan_key] = entry
+                        self._limit_aliases[key] = (plan_key, entry.timestamp)
+                    else:
+                        self._limits[key] = entry
                 else:
                     within = False
             else:
