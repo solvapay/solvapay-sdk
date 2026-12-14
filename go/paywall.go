@@ -482,6 +482,26 @@ func freeMeterName(freeLimit *FreeLimit) string {
 	return freeLimit.Meter
 }
 
+// allowedByFreeLimit says whether the free allowance, not a plan, allowed a
+// call. The API answers a call inside the allowance with the free meter; once
+// the allowance is spent, a customer with a purchase is checked against the
+// plan, which answers with the plan's meter or none, and that call bills.
+func allowedByFreeLimit(freeLimit *FreeLimit, limits map[string]any) bool {
+	if freeLimit == nil {
+		return false
+	}
+	name := jsGet(limits, "meterName")
+	return jsTruthy(name) && strings.EqualFold(jsString(name), freeLimit.Meter)
+}
+
+// paidMeterOf is the meter a plan-allowed call is recorded on: never the free one.
+func paidMeterOf(meter string, freeLimit *FreeLimit) string {
+	if meter == "" || (freeLimit != nil && meter == freeLimit.Meter) {
+		return "requests"
+	}
+	return meter
+}
+
 func actionOf(limits map[string]any, usageType string) string {
 	if name := jsGet(limits, "meterName"); jsTruthy(name) {
 		return jsString(name)
@@ -596,13 +616,20 @@ func (p *Paywall) RunAllow(ctx context.Context, decision Decision, params RunPar
 		}
 		freeLimit = &normalised
 	}
+	free := allowedByFreeLimit(freeLimit, decision.Limits)
+	usageType := paidMeterOf(params.Meter, freeLimit)
+	meterName := ""
+	if free {
+		usageType = freeLimit.Meter
+		meterName = freeLimit.Meter
+	}
 	event := UsageEvent{
 		CustomerRef: decision.CustomerRef,
 		Product:     product,
-		Action:      actionOf(decision.Limits, meterOf(params.Meter, freeLimit)),
+		Action:      actionOf(decision.Limits, usageType),
 		RequestID:   decision.RequestID,
 		ToolName:    params.ToolName,
-		MeterName:   freeMeterName(freeLimit),
+		MeterName:   meterName,
 	}
 	started := p.now()
 	finished := false
@@ -632,7 +659,7 @@ func (p *Paywall) RunAllow(ctx context.Context, decision Decision, params RunPar
 		return err
 	}
 	event.Outcome = "success"
-	if freeLimit == nil {
+	if !free {
 		event.UsageClass = "included"
 		if decision.Consequence == "overage" {
 			event.UsageClass = "overage"
