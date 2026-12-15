@@ -167,7 +167,7 @@
     "paywall-sequences/cache-counts-down-then-rechecks.json": "sha256:f2604bf0a348f644029f5fb167c578d19ad683d669ecf26b9fc3c0d6c1d5756a",
     "paywall-sequences/cache-expires-at-ttl.json": "sha256:4e45d36d7eecc96d5561fad95604d1b356f8e973501b72d63992a49d19037a48",
     "paywall-sequences/customer-conflict-resolved-by-lookup.json": "sha256:ddeddf59a25c5b09ab7db27c37586dda3659d0f4d31c5824ba1b5190217ca8e5",
-    "paywall-sequences/customer-details-from-sign-in.json": "sha256:a43aadf9baf10c786eceec5eb44c5b840c57c40c39afaf01613ff130ea315211",
+    "paywall-sequences/customer-details-from-sign-in.json": "sha256:b30ab0cce2088265fd988a8fada9c6e13050e82c07e22cbe720efd5179e8aae3",
     "paywall-sequences/customer-is-created-when-missing.json": "sha256:0acc2a9effc2bd647533b8abf6f5566d730bd7aae1224d4f4e96a2648f2ec840",
     "paywall-sequences/customer-is-resolved-once.json": "sha256:c90d977f8f21d86460fece00cef9dae85bd2ee462a93e54386de63a5d47c857a",
     "paywall-sequences/ensure-customer-with-details.json": "sha256:b3b6cbdb3db319a10265d61a7009a1d3c620c438f47c9006abb0c64d519bc3e1",

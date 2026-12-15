@@ -2,7 +2,7 @@
   "$schema": "../../case.schema.json",
   "suite": "paywall-sequences",
   "case": "customer-details-from-sign-in",
-  "description": "Details from a sign-in provider. With no email, the email is made up from the user id: user-<first 32 hex characters of sha256(id)>@auto-created.local, the same for every call, so an id with | (auth0|…) still gives a valid address. A name is sent trimmed when the API takes it (letters, numbers, spaces and . , ' \" & / ( ) + : -, up to 100 characters), accented and non-Latin letters included; an email address, an underscore or a ! is left out and the customer is created without a name.",
+  "description": "Details from a sign-in provider. With no email, the email is made up from the user id: user-<first 32 hex characters of sha256(id)>@auto-created.local, the same for every call, so an id with | (auth0|…) still gives a valid address. A name is sent trimmed when the API takes it (letters, numbers, spaces and . , ' \" & / ( ) + : -, up to 100 characters), accented and non-Latin letters included; an email address, an underscore or a ! is left out and the customer is created without a name. The API names a customer created without a name after the email's local part.",
   "setup": {
     "productRef": "prd_signin"
   },
@@ -31,7 +31,8 @@
           "body": {
             "reference": "cus_SI01",
             "externalRef": "auth0|6b2048c458df61a5950b2399",
-            "email": "user-9ef323dcf61286fcf057579ce17dc717@auto-created.local"
+            "email": "user-9ef323dcf61286fcf057579ce17dc717@auto-created.local",
+            "name": "user-9ef323dcf61286fcf057579ce17dc717"
           }
         }
       ],
@@ -185,7 +186,8 @@
           "body": {
             "reference": "cus_SI04",
             "externalRef": "github|ada_l",
-            "email": "user-12ef83da93f4c4dde01bb18b8bd87e5c@auto-created.local"
+            "email": "user-12ef83da93f4c4dde01bb18b8bd87e5c@auto-created.local",
+            "name": "user-12ef83da93f4c4dde01bb18b8bd87e5c"
           }
         }
       ],
@@ -235,7 +237,8 @@
           "body": {
             "reference": "cus_SI05",
             "externalRef": "auth0|hi",
-            "email": "user-917d3b1097ce1c7aa3e9178d95010798@auto-created.local"
+            "email": "user-917d3b1097ce1c7aa3e9178d95010798@auto-created.local",
+            "name": "user-917d3b1097ce1c7aa3e9178d95010798"
           }
         }
       ],
