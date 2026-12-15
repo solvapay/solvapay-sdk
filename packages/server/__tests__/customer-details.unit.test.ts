@@ -166,3 +166,17 @@ describe('ensureCustomer', () => {
     ])
   })
 })
+
+describe('ensureCustomer with a given email and no external ref', () => {
+  it('keeps the conflict rather than create a second customer', async () => {
+    const { client, customers } = makeClient([
+      { customerRef: 'cus_first', email: 'ada@example.com' },
+    ])
+    const solvapay = createSolvaPay({ apiClient: client })
+
+    await expect(
+      solvapay.ensureCustomer('user_7', undefined, { email: 'ada@example.com' }),
+    ).rejects.toMatchObject({ code: 'customer_conflict' })
+    expect(customers.size).toBe(1)
+  })
+})
