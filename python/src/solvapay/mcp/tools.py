@@ -39,6 +39,7 @@ from mcp.types import CallToolResult, ToolAnnotations
 
 from ..errors import SolvaPayError
 from ..paywall.decide import FreeLimit, PaywallError
+from ..paywall.state import RecoveryTools
 from ..solvapay import SolvaPay
 from .app import RESOURCE_URI_META_KEY
 from .response import (
@@ -55,15 +56,29 @@ Handler = Callable[..., Awaitable[ResponseResult]]
 GetCustomerRef = Callable[[Mapping[str, Any], Context], "str | Awaitable[str | None] | None"]
 
 PAID_TOOL_HINT = "Paid tool — call `account` for current balance and cost per call."
+
+
+def paid_tool_hint(tools: RecoveryTools | None) -> str:
+    """``PAID_TOOL_HINT`` when ``tools`` has the account view, else ``"Paid tool."``."""
+    return PAID_TOOL_HINT if tools is not None and "account" in tools.views else "Paid tool."
+
+
 _CONTEXT_PARAM = "solvapay_mcp_context"
 
 
-def free_tool_description_suffix(limit: FreeLimit, shared_with: list[str] | None = None) -> str:
+def free_tool_description_suffix(
+    limit: FreeLimit,
+    shared_with: list[str] | None = None,
+    tools: RecoveryTools | None = None,
+) -> str:
+    """Names the ``account`` tool only when ``tools`` has its account view."""
     window = "lifetime" if limit.scope == "lifetime" else f"{limit.window_days} days"
-    base = (
-        f"Free tool — {limit.cap} calls per {window}, then a plan is required. "
-        "Call `account` for remaining usage."
+    usage = (
+        " Call `account` for remaining usage."
+        if tools is not None and "account" in tools.views
+        else ""
     )
+    base = f"Free tool — {limit.cap} calls per {window}, then a plan is required.{usage}"
     if not shared_with:
         return base
     names = ", ".join(f"`{name}`" for name in shared_with)
@@ -104,6 +119,7 @@ def _register(
     meta: Json | None,
     get_customer_ref: GetCustomerRef | None,
     free_limit: FreeLimit | None,
+    recovery_tools: RecoveryTools | None,
 ) -> None:
     if not inspect.iscoroutinefunction(handler):
         raise SolvaPayError(f"The handler for {name} must be async", code="invalid_handler")
@@ -136,6 +152,7 @@ def _register(
                 product=resolved_product,
                 free_limit=free_limit,
                 tool_name=name,
+                recovery_tools=recovery_tools,
             )
         except SolvaPayError as error:
             return error_result(error.message)
@@ -148,6 +165,7 @@ def _register(
             product=resolved_product,
             check_limits=check_limits,
             free_limit=free_limit,
+            recovery_tools=recovery_tools,
         )
         try:
             result = await solvapay.paywall.run_allow(
@@ -225,20 +243,26 @@ def register_payable_tool(
     annotations: ToolAnnotations | None = None,
     meta: Json | None = None,
     get_customer_ref: GetCustomerRef | None = None,
+    recovery_tools: RecoveryTools | None = None,
 ) -> None:
-    """Registers a paid tool: each call is checked against the customer's plan."""
+    """Registers a paid tool: each call is checked against the customer's plan.
+
+    ``recovery_tools`` are the recovery tools the server registers, so the
+    description and refusal text name only those; ``None`` names none.
+    """
     _register(
         server,
         name,
         solvapay=solvapay,
         handler=handler,
         product=product,
-        description=_with_hint(description, PAID_TOOL_HINT),
+        description=_with_hint(description, paid_tool_hint(recovery_tools)),
         title=title,
         annotations=annotations,
         meta=meta,
         get_customer_ref=get_customer_ref,
         free_limit=None,
+        recovery_tools=recovery_tools,
     )
 
 
@@ -256,18 +280,26 @@ def register_free_tool(
     meta: Json | None = None,
     get_customer_ref: GetCustomerRef | None = None,
     shared_with: list[str] | None = None,
+    recovery_tools: RecoveryTools | None = None,
 ) -> None:
-    """Registers a free tool: ``limit.cap`` calls per window, then a plan is required."""
+    """Registers a free tool: ``limit.cap`` calls per window, then a plan is required.
+
+    ``recovery_tools`` are the recovery tools the server registers, so the
+    description and refusal text name only those; ``None`` names none.
+    """
     _register(
         server,
         name,
         solvapay=solvapay,
         handler=handler,
         product=product,
-        description=_with_hint(description, free_tool_description_suffix(limit, shared_with)),
+        description=_with_hint(
+            description, free_tool_description_suffix(limit, shared_with, recovery_tools)
+        ),
         title=title,
         annotations=annotations,
         meta=meta,
         get_customer_ref=get_customer_ref,
         free_limit=limit,
+        recovery_tools=recovery_tools,
     )

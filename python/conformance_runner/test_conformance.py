@@ -42,7 +42,7 @@ from solvapay.mcp import (
     narrated_tool_result,
 )
 from solvapay.mcp.intent import parse_mode
-from solvapay.paywall import build_nudge_message, build_paywall_gate
+from solvapay.paywall import RecoveryTools, build_nudge_message, build_paywall_gate
 from solvapay.paywall.decide import FreeLimit, PaywallError
 from solvapay.webhooks import verify_webhook
 
@@ -172,19 +172,30 @@ async def _call_tool(args: dict[str, Any]) -> dict[str, Any]:
     return without_api_messages(tool_outcome(result), args.get("api", []))
 
 
+def _recovery_tools(value: Any) -> RecoveryTools | None:
+    """A case's recoveryTools input ({views, activatePlan}); absent is None."""
+    if value is None:
+        return None
+    return RecoveryTools(
+        views=tuple(value.get("views", [])), activate_plan=value.get("activatePlan") is True
+    )
+
+
 OPERATIONS: dict[str, Operation] = {
     "callTool": lambda args, _clock: asyncio.run(_call_tool(args)),
     "verifyWebhook": lambda args, clock: verify_webhook(
         body=args["body"], signature=args["signature"], secret=args["secret"], now=clock
     ),
-    "buildPaywallGate": lambda args, _clock: build_paywall_gate(args["productRef"], args["limits"]),
+    "buildPaywallGate": lambda args, _clock: build_paywall_gate(
+        args["productRef"], args["limits"], _recovery_tools(args.get("recoveryTools"))
+    ),
     "narrateAccount": narrate_account,
     "narrateActivatePlan": lambda args, _clock: narrate_activate_plan(args["result"]),
 }
 
 # ---- paywall nudge copy: ``state`` is the kind the classifier would produce.
 OPERATIONS["buildNudgeMessage"] = lambda args, _clock: build_nudge_message(
-    args["state"], args["limits"]
+    args["state"], args["limits"], _recovery_tools(args.get("recoveryTools"))
 )
 
 

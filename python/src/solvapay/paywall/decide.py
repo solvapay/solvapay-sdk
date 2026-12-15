@@ -37,6 +37,7 @@ from .._js import get, truthy
 from ..client import AsyncApiClient
 from ..errors import SolvaPayError
 from .gate import build_paywall_gate
+from .state import RecoveryTools
 
 logger = logging.getLogger("solvapay")
 
@@ -326,8 +327,12 @@ class Paywall:
         meter: str | None = None,
         free_limit: FreeLimit | None = None,
         tool_name: str | None = None,
+        recovery_tools: RecoveryTools | None = None,
     ) -> PaywallDecision:
         """``allow`` or ``gate`` for one paid call by ``customer_ref``.
+
+        ``recovery_tools`` are the recovery tools the MCP server registers, so
+        the gate message names only those; ``None`` names none.
 
         A gate records a ``paywall`` usage event; an allow records nothing
         until ``run_allow`` has run the handler.
@@ -442,7 +447,7 @@ class Paywall:
                 customer_ref=backend_ref,
                 request_id=request_id,
                 limits=limits,
-                gate=build_paywall_gate(product, gate_limits),
+                gate=build_paywall_gate(product, gate_limits, recovery_tools),
             )
 
         return PaywallDecision(

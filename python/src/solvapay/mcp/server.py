@@ -38,6 +38,7 @@ from starlette.responses import Response
 
 from ..errors import SolvaPayError
 from ..paywall.decide import FreeLimit
+from ..paywall.state import RecoveryTools
 from ..solvapay import SolvaPay
 from .app import (
     BOOTSTRAP_MIME_TYPE,
@@ -101,8 +102,12 @@ class SolvaPayMcpServer:
         public_base_url: str,
         resource_uri: str,
         token_verifier: SolvaPayTokenVerifier,
+        recovery_tools: RecoveryTools,
     ) -> None:
         self.server = server
+        # The recovery tools this server registers (the account tool's enabled
+        # views, activate_plan): refusal and description text names only these.
+        self.recovery_tools = recovery_tools
         self.token_verifier = token_verifier
         self.solvapay = solvapay
         self.product_ref = product_ref
@@ -135,6 +140,7 @@ class SolvaPayMcpServer:
             annotations=annotations,
             meta=meta,
             get_customer_ref=get_customer_ref,
+            recovery_tools=self.recovery_tools,
         )
 
     def register_free(
@@ -176,6 +182,7 @@ class SolvaPayMcpServer:
             meta=meta,
             get_customer_ref=get_customer_ref,
             shared_with=shared_with,
+            recovery_tools=self.recovery_tools,
         )
 
     def http_app(self, **options: Any) -> Starlette:
@@ -348,4 +355,8 @@ def create_solvapay_mcp_server(
         public_base_url=base,
         resource_uri=uri,
         token_verifier=SolvaPayTokenVerifier(api_base_url=api_base_url, http_client=http_client),
+        recovery_tools=RecoveryTools(
+            views=tuple(view for view in ADVERTISED_VIEWS if view in enabled_views),
+            activate_plan=True,
+        ),
     )

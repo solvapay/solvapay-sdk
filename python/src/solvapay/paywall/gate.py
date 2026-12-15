@@ -13,6 +13,7 @@ from typing import Any
 from .._js import UNDEFINED, coalesce, compact, get, number, truthy
 from .state import (
     PaywallStateKind,
+    RecoveryTools,
     build_gate_message,
     classify_paywall_state,
     credit_signals,
@@ -125,8 +126,11 @@ def _recovery_fields(limits: Json, kind: PaywallStateKind) -> Json:
     return fields
 
 
-def build_paywall_gate(product_ref: str, limits: Json) -> Json:
+def build_paywall_gate(product_ref: str, limits: Json, tools: RecoveryTools | None = None) -> Json:
     """The paywall for a limits response: ``activation_required`` or ``payment_required``.
+
+    ``tools`` are the recovery tools the MCP server registers; the message
+    names only those (``None`` names none).
 
     When the customer is out of credits and every paid plan is pay-as-you-go,
     the gate is ``activation_required`` with the plans attached, so clients
@@ -172,5 +176,5 @@ def build_paywall_gate(product_ref: str, limits: Json) -> Json:
             **common,
             **recovery,
         }
-    gate["message"] = build_gate_message(kind, gate)
+    gate["message"] = build_gate_message(kind, gate, tools)
     return gate
