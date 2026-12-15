@@ -194,6 +194,10 @@ type DecideParams struct {
 	Meter     string
 	FreeLimit *FreeLimit
 	ToolName  string
+	// RecoveryTools are the recovery tools the MCP server registers, so the
+	// gate message names only those. The SDK's MCP server sets it; nil, the
+	// message names no tool.
+	RecoveryTools *RecoveryTools
 }
 
 // Outcome is a paywall verdict.
@@ -742,7 +746,7 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 			CustomerRef: backendRef,
 			RequestID:   requestID,
 			Limits:      limits,
-			Gate:        BuildPaywallGate(product, gateLimits),
+			Gate:        buildPaywallGate(product, gateLimits, params.RecoveryTools),
 		}, nil
 	}
 	decision := Decision{Outcome: OutcomeAllow, CustomerRef: backendRef, RequestID: requestID, Limits: limits}

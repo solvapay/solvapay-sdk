@@ -20,6 +20,9 @@ type PayableOptions struct {
 	// ToolName is recorded with every usage event (Python takes it from the
 	// function's name, TypeScript from its toolName option).
 	ToolName string
+	// RecoveryTools are the recovery tools the MCP server registers, so the
+	// gate message names only those; nil names none.
+	RecoveryTools *RecoveryTools
 }
 
 // Payable makes handler a paid function. Each call is decided by the paywall
@@ -48,11 +51,12 @@ func Payable[A, T any](p *Paywall, options PayableOptions, handler func(context.
 			return result, &Error{Code: "identity_required", Status: 401, Message: "A paid call needs a CustomerRef"}
 		}
 		decision, err := p.Decide(ctx, DecideParams{
-			CustomerRef: call.CustomerRef,
-			Product:     product,
-			Meter:       options.Meter,
-			FreeLimit:   options.FreeLimit,
-			ToolName:    options.ToolName,
+			CustomerRef:   call.CustomerRef,
+			Product:       product,
+			Meter:         options.Meter,
+			FreeLimit:     options.FreeLimit,
+			RecoveryTools: options.RecoveryTools,
+			ToolName:      options.ToolName,
 		})
 		if err != nil {
 			return result, err
