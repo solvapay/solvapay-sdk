@@ -115,19 +115,46 @@ describe('ensureCustomerForUser', () => {
     expect(customers.get('cus_old')?.externalRef).toBe('auth0|old-1')
   })
 
-  it('refuses a customer with the email that belongs to another user', async () => {
-    const { client } = makeClient([
-      { customerRef: 'cus_other', email: 'ada@example.com', externalRef: 'auth0|someone-else' },
+  it('never links by a given email: the user gets their own customer under the made-up email', async () => {
+    const { client, customers } = makeClient([
+      { customerRef: 'cus_victim', email: 'ada@example.com' },
     ])
     const solvapay = createSolvaPay({ apiClient: client })
 
-    await expect(
-      solvapay.ensureCustomerForUser('auth0|ada', { email: 'ada@example.com' }),
-    ).rejects.toMatchObject({ code: 'customer_conflict' })
+    const ref = await solvapay.ensureCustomerForUser('auth0|claims-ada', {
+      email: 'ada@example.com',
+    })
+
+    expect(ref).not.toBe('cus_victim')
+    expect(customers.get('cus_victim')?.externalRef).toBeUndefined()
+    expect(customers.get(ref)?.email).toBe(await madeUpEmail('auth0|claims-ada'))
+  })
+
+  it('creates under a unique made-up address when another user holds the plain one', async () => {
+    const taken = await madeUpEmail('auth0|moved')
+    const { client, customers } = makeClient([
+      { customerRef: 'cus_other', email: taken, externalRef: 'auth0|someone-else' },
+    ])
+    const solvapay = createSolvaPay({ apiClient: client })
+
+    const ref = await solvapay.ensureCustomerForUser('auth0|moved')
+
+    expect(ref).not.toBe('cus_other')
+    expect(customers.get(ref)?.email).toMatch(/^user-[0-9a-f]{32}\.\d+@auto-created\.local$/)
+    expect(customers.get(ref)?.externalRef).toBe('auth0|moved')
   })
 })
 
 describe('ensureCustomer', () => {
+  it('finds the customer it made earlier for a ref with no external ref (another process, a restart)', async () => {
+    const { client, customers } = makeClient()
+    await createSolvaPay({ apiClient: client }).ensureCustomer('user_42')
+    const again = await createSolvaPay({ apiClient: client }).ensureCustomer('user_42')
+
+    expect(customers.size).toBe(1)
+    expect(again).toBe([...customers.keys()][0])
+  })
+
   it('makes up the email from the external ref, the key it looks customers up by', async () => {
     const { client, created } = makeClient()
     const solvapay = createSolvaPay({ apiClient: client })
