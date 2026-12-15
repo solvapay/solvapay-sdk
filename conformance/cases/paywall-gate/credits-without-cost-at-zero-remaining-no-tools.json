@@ -1,0 +1,42 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-gate",
+  "case": "credits-without-cost-at-zero-remaining-no-tools",
+  "description": "With no recovery tools (a merchant's own MCP server), a top-up gate with no link names no tool.",
+  "input": {
+    "fn": "buildPaywallGate",
+    "args": {
+      "productRef": "prd_pw_gate",
+      "limits": {
+        "withinLimits": false,
+        "remaining": 0,
+        "balance": {
+          "creditBalance": 1500,
+          "creditsPerMinorUnit": 100,
+          "displayExchangeRate": 1,
+          "displayCurrency": "USD"
+        }
+      }
+    }
+  },
+  "expect": {
+    "result": {
+      "kind": "payment_required",
+      "product": "prd_pw_gate",
+      "checkoutUrl": "",
+      "message": "Included usage is exhausted. No checkout link came with this refusal; call the tool again to get one.",
+      "balance": {
+        "creditBalance": 1500,
+        "creditsPerMinorUnit": 100,
+        "displayExchangeRate": 1,
+        "displayCurrency": "USD"
+      },
+      "creditBalance": 1500,
+      "reason": "topup_required",
+      "nextAction": "topup",
+      "remainingCalls": 0,
+      "creditsPerMinorUnit": 100,
+      "displayExchangeRate": 1
+    }
+  }
+}

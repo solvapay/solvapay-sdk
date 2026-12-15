@@ -1,0 +1,48 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-gate",
+  "case": "credits-without-cost-at-zero-remaining-some-tools",
+  "description": "A top-up gate with no link on a server without the topup view names only the tools the server has.",
+  "input": {
+    "fn": "buildPaywallGate",
+    "args": {
+      "productRef": "prd_pw_gate",
+      "limits": {
+        "withinLimits": false,
+        "remaining": 0,
+        "balance": {
+          "creditBalance": 1500,
+          "creditsPerMinorUnit": 100,
+          "displayExchangeRate": 1,
+          "displayCurrency": "USD"
+        }
+      },
+      "recoveryTools": {
+        "views": [
+          "checkout"
+        ],
+        "activatePlan": true
+      }
+    }
+  },
+  "expect": {
+    "result": {
+      "kind": "payment_required",
+      "product": "prd_pw_gate",
+      "checkoutUrl": "",
+      "message": "Included usage is exhausted. No checkout link came with this refusal; call the tool again to get one. Or call the `account` tool with view: 'checkout' to pick a plan.",
+      "balance": {
+        "creditBalance": 1500,
+        "creditsPerMinorUnit": 100,
+        "displayExchangeRate": 1,
+        "displayCurrency": "USD"
+      },
+      "creditBalance": 1500,
+      "reason": "topup_required",
+      "nextAction": "topup",
+      "remainingCalls": 0,
+      "creditsPerMinorUnit": 100,
+      "displayExchangeRate": 1
+    }
+  }
+}
