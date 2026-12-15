@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process'
 import { addToClaudeCode, claudeCode, mcpAddedLines } from './agents/claude-code.mjs'
 import { hermes } from './agents/hermes.mjs'
+import { openbot } from './agents/openbot.mjs'
 import { dropPending, keyPath, readKey, readPending, saveKey, savePending } from './key-store.mjs'
 
 export { keyEnvName, saveForHermes, serverName } from './agents/hermes.mjs'
@@ -16,10 +17,10 @@ const SETTLE_MS = 15_000
  * `claude` is Claude Code, the Claude a terminal reaches; another Claude host
  * would get its own name.
  */
-const CLIENTS = { claude: claudeCode, hermes }
+const CLIENTS = { claude: claudeCode, hermes, openbot }
 
 /** Flags that take no value. */
-const SWITCHES = new Set(['new', 'add-mcp'])
+const SWITCHES = new Set(['new', 'add-mcp', 'no-browser'])
 
 /** `--name value` pairs, switches and positional arguments; everything after `--` is the agent's own. */
 export function parseArgs(argv) {
@@ -283,7 +284,7 @@ async function waitForApproval(state, deadline, sleep) {
  * merchant, checks the key still works, then starts the agent paying with it.
  * Status goes to stderr, so the agent's own output stays clean on stdout.
  */
-async function launch({ positional, flags, rest }, env, say, sleep, run) {
+async function launch({ positional, flags, rest }, env, say, sleep, run, exec, open) {
   const [name, merchant] = positional
   const agent = CLIENTS[name]
   if (!agent) throw new Error(`launch needs the agent, one of: ${Object.keys(CLIENTS).join(', ')} (got ${name ?? 'nothing'})`)
@@ -306,38 +307,30 @@ async function launch({ positional, flags, rest }, env, say, sleep, run) {
     )
   }
 
-  if (!saved) {
-    const opened = await api(base, '/agent/connect-requests', {
-      method: 'POST',
-      body: JSON.stringify({ providerRef, name: flags.name ?? agent.displayName, client: agent.client }),
-    })
-    say(
-      [
-        `No agent key for ${providerRef} on this machine yet. Approve this connection on your phone or in a browser:`,
-        `  ${opened.verificationUrl}`,
-        `  (code ${opened.userCode}, valid until ${opened.expiresAt})`,
-        `Waiting for your approval…`,
-      ].join('\n'),
-    )
-    const deadline = Date.parse(opened.expiresAt)
-    const answer = await waitForApproval({ api: base, ...opened }, Number.isFinite(deadline) ? deadline : Date.now() + 600_000, sleep)
-    if (answer.status !== 'approved') {
-      throw new Error(
-        {
-          pending: 'The connection was not approved in time. Launch again for a new link.',
-          denied: 'You turned this connection down, so nothing was started. Launch again to ask once more.',
-          expired: 'The connection expired before it was approved. Launch again for a new link.',
-        }[answer.status] ?? `Unexpected answer: ${answer.status}`,
-      )
-    }
-    const file = await saveKey(env, { ...answer, api: base })
-    say(`Connected to ${answer.merchantName} as agent ${answer.agentRef}. The key is saved in ${file}.`)
-    saved = await readKey(env, providerRef)
-  }
+  // A merchant's own agent to add to OpenBot as a Bot, paid with a key of its own (checked before anything connects).
+  const botRequest = await readBotFlags(name, flags)
+
+  saved ??= await connectForLaunch(env, base, providerRef, flags.name ?? agent.displayName, agent.client, say, sleep)
 
   // Fails here, not inside the agent, when the owner revoked it.
   const startedAt = new Date().toISOString()
   await spendSince(base, saved.agentKey, startedAt, keyPath(env, providerRef))
+
+  let bot
+  if (botRequest) {
+    const botRef = PROVIDER_REF.test(botRequest.merchant) ? botRequest.merchant : await merchantByName(base, botRequest.merchant)
+    if (botRef === providerRef) throw new Error(`--bot names ${botRef}, the merchant OpenBot already pays for its model: name the Bot's own merchant`)
+    const botSaved = (await readKey(env, botRef)) ?? (await connectForLaunch(env, base, botRef, agent.displayName, agent.client, say, sleep))
+    await spendSince(base, botSaved.agentKey, startedAt, keyPath(env, botRef))
+    bot = {
+      providerRef: botRef,
+      merchantName: botSaved.merchantName,
+      agentRef: botSaved.agentRef,
+      agentKey: botSaved.agentKey,
+      url: botRequest.url,
+      title: botRequest.title,
+    }
+  }
 
   const started = await agent.launch({
     env,
@@ -347,11 +340,25 @@ async function launch({ positional, flags, rest }, env, say, sleep, run) {
     modelUrl,
     model,
     args: rest,
+    flags,
+    exec,
+    bot,
   })
   // Another way to run the same agent, e.g. a sandbox wrapper; its arguments are the agent's.
   if (env.SOLVAPAY_AGENT_BIN) started.command = env.SOLVAPAY_AGENT_BIN
   say(`Starting ${agent.displayName} on ${modelUrl} with ${model}, paid by agent ${saved.agentRef} through SolvaPay…`)
-  const exitCode = await run(started)
+  for (const note of started.notes ?? []) say(note)
+  // An agent that serves a page (OpenBot) opens it once it answers, while it runs.
+  const stopped = new AbortController()
+  const opening = started.whenStarted?.({ say, signal: stopped.signal, sleep, open })
+  let exitCode
+  try {
+    exitCode = await run(started)
+  } finally {
+    // Also when the agent failed to start: stop waiting for it to answer.
+    stopped.abort()
+    await opening
+  }
   // The merchant completes a call after its answer ends, which can be after the agent exits.
   const deadline = Date.now() + SETTLE_MS
   let spent = await spendSince(base, saved.agentKey, startedAt, keyPath(env, providerRef))
@@ -359,11 +366,64 @@ async function launch({ positional, flags, rest }, env, say, sleep, run) {
     await sleep(500)
     spent = await spendSince(base, saved.agentKey, startedAt, keyPath(env, providerRef))
   }
-  say(
-    `This session: ${spent.calls} paid ${spent.calls === 1 ? 'call' : 'calls'}, ${spent.spent.amount} ${spent.spent.currency}, paid by agent ${spent.agentRef} through SolvaPay.` +
-      (spent.inFlight > 0 ? ` ${spent.inFlight} more not settled yet, so not in this total.` : ''),
-  )
+  say(spendLine('This session', spent))
+  if (bot) {
+    say(spendLine(`${bot.merchantName}'s Bot`, await spendSince(base, bot.agentKey, startedAt, keyPath(env, bot.providerRef))))
+  }
   return exitCode
+}
+
+function spendLine(what, spent) {
+  return (
+    `${what}: ${spent.calls} paid ${spent.calls === 1 ? 'call' : 'calls'}, ${spent.spent.amount} ${spent.spent.currency}, paid by agent ${spent.agentRef} through SolvaPay.` +
+    (spent.inFlight > 0 ? ` ${spent.inFlight} more not settled yet, so not in this total.` : '')
+  )
+}
+
+/**
+ * `--bot <merchant> --bot-url <AG-UI address> [--bot-title <text>]`, for
+ * OpenBot only. A merchant whose agent is a Bot need not have a catalog
+ * listing, so the Bot's address is given, never looked up.
+ */
+async function readBotFlags(agent, flags) {
+  const given = ['bot', 'bot-url', 'bot-title'].filter(flag => flags[flag] !== undefined)
+  if (given.length === 0) return null
+  if (agent !== 'openbot') throw new Error(`--${given[0]} adds a paid Bot to OpenBot, so it goes with launch openbot (got launch ${agent})`)
+  if (!flags.bot) throw new Error(`--${given[0]} goes with --bot <the Bot's merchant launch name or providerRef>`)
+  const url = flags['bot-url']
+  if (!url) throw new Error(`--bot needs --bot-url <the Bot's AG-UI address>: ${flags.bot}'s agent is not in the catalog`)
+  if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol)) throw new Error(`--bot-url must be an http or https address, got ${url}`)
+  return { merchant: flags.bot, url, title: flags['bot-title'] }
+}
+
+/** Asks the owner to approve a key for this merchant, waits for their answer, and saves the key. */
+async function connectForLaunch(env, base, providerRef, name, client, say, sleep) {
+  const opened = await api(base, '/agent/connect-requests', {
+    method: 'POST',
+    body: JSON.stringify({ providerRef, name, client }),
+  })
+  say(
+    [
+      `No agent key for ${providerRef} on this machine yet. Approve this connection on your phone or in a browser:`,
+      `  ${opened.verificationUrl}`,
+      `  (code ${opened.userCode}, valid until ${opened.expiresAt})`,
+      `Waiting for your approval…`,
+    ].join('\n'),
+  )
+  const deadline = Date.parse(opened.expiresAt)
+  const answer = await waitForApproval({ api: base, ...opened }, Number.isFinite(deadline) ? deadline : Date.now() + 600_000, sleep)
+  if (answer.status !== 'approved') {
+    throw new Error(
+      {
+        pending: 'The connection was not approved in time. Launch again for a new link.',
+        denied: 'You turned this connection down, so nothing was started. Launch again to ask once more.',
+        expired: 'The connection expired before it was approved. Launch again for a new link.',
+      }[answer.status] ?? `Unexpected answer: ${answer.status}`,
+    )
+  }
+  const file = await saveKey(env, { ...answer, api: base })
+  say(`Connected to ${answer.merchantName} as agent ${answer.agentRef}. The key is saved in ${file}.`)
+  return readKey(env, providerRef)
 }
 
 const PROVIDER_REF = /^prov_[A-Za-z0-9]+$/
@@ -410,14 +470,37 @@ async function spendSince(base, agentKey, since, file) {
   return JSON.parse(text)
 }
 
-/** Starts the agent attached to this terminal and resolves with its exit code. */
+/**
+ * Starts the agent attached to this terminal and resolves with its exit code.
+ * Ctrl-C reaches the agent from the terminal; this process ignores it while
+ * the agent runs, so the session's spend is still shown after it stops.
+ */
 function runAttached({ command, args, env }) {
   return new Promise((resolve, reject) => {
+    const ignore = () => {}
+    process.on('SIGINT', ignore)
+    const done = () => process.off('SIGINT', ignore)
     const child = spawn(command, args, { env, stdio: 'inherit' })
-    child.on('error', error =>
-      reject(error.code === 'ENOENT' ? new Error(`${command} is not installed or not on PATH`) : error),
-    )
-    child.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)))
+    child.on('error', error => {
+      done()
+      reject(error.code === 'ENOENT' ? new Error(`${command} is not installed or not on PATH`) : error)
+    })
+    child.on('exit', (code, signal) => {
+      done()
+      resolve(code ?? (signal ? 1 : 0))
+    })
+  })
+}
+
+/** Starts a command that opens something (the browser) and resolves whether it started. */
+function openWith(command, args) {
+  return new Promise(resolve => {
+    const child = spawn(command, args, { stdio: 'ignore', detached: true })
+    child.on('error', () => resolve(false))
+    child.on('spawn', () => {
+      child.unref()
+      resolve(true)
+    })
   })
 }
 
@@ -437,8 +520,10 @@ function runCaptured(command, args, env) {
 
 const USAGE = [
   'Usage:',
-  '  solvapay launch <claude|hermes> <merchant launch name or providerRef> [--model-url <anthropic-compatible url>] [--model <id>] [--api <url>] [--name <name>] [-- <agent args>]',
-  '  solvapay connect <merchant launch name or providerRef> --client <claude|hermes> [--name <name>] [--api <url>] [--mcp-url <url>] [--model-url <anthropic-compatible url> --model <id>] [--add-mcp] [--timeout <seconds>] [--new]',
+  '  solvapay launch <claude|hermes|openbot> <merchant launch name or providerRef> [--model-url <anthropic-compatible url>] [--model <id>] [--api <url>] [--name <name>] [-- <agent args>]',
+  '      openbot runs OpenBot in Docker at http://localhost:3001: [--port <port>] [--data <docker volume>] [--no-browser]. It needs CopilotKit Intelligence (local or managed).',
+  "      [--bot <merchant launch name or providerRef> --bot-url <AG-UI address> [--bot-title <text>]] adds that merchant's agent to OpenBot as a Bot, paid with a key of its own.",
+  '  solvapay connect <merchant launch name or providerRef> --client <claude|hermes|openbot> [--name <name>] [--api <url>] [--mcp-url <url>] [--model-url <anthropic-compatible url> --model <id>] [--add-mcp] [--timeout <seconds>] [--new]',
   '      Run it again until it says connected: the first run asks the owner, a later one waits for their answer.',
   "      --add-mcp (with --client claude) adds the merchant's MCP server to Claude Code at user scope, paying with the key.",
 ].join('\n')
@@ -450,10 +535,11 @@ export async function main(argv, deps = {}) {
   const sleep = deps.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)))
   const run = deps.run ?? runAttached
   const exec = deps.exec ?? runCaptured
+  const open = deps.open ?? openWith
   // How the agent runs this CLI again, in the commands it prints: the preview build says so.
   const npx = deps.npx ?? 'npx solvapay'
   const [command, ...rest] = argv
-  if (command === 'launch') return launch(parseArgs(rest), env, say, sleep, run)
+  if (command === 'launch') return launch(parseArgs(rest), env, say, sleep, run, exec, open)
   if (command === 'connect') return connect(parseArgs(rest), env, out, sleep, exec, npx)
   out(USAGE)
   return 64
