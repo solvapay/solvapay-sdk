@@ -231,9 +231,11 @@ class Paywall:
             found = await self._find_by_external_ref(external_ref) if external_ref else None
             if found:
                 return found
-            # The made-up email: its holder, or a create with it. See _customer_details.
+            # The made-up email's holder. A given email that conflicts keeps the
+            # conflict: ensure_customer gets the merchant's own data, and a second
+            # customer would split this one's purchases. See _customer_details.
             resolved = await self._resolve_made_up_email(
-                key, external_ref, sent_name, create_first=bool(email and external_ref)
+                key, external_ref, sent_name, create_first=False
             )
             if resolved:
                 return resolved
