@@ -559,7 +559,11 @@ describe('buildPayableHandler — ctx.respond V1', () => {
 
       const handler = buildPayableHandler(
         solvaPay,
-        { product: 'prd_test', buildBootstrap },
+        {
+          product: 'prd_test',
+          buildBootstrap,
+          recoveryTools: { views: ['checkout', 'account', 'topup'], activatePlan: true },
+        },
         async (_args, ctx: ResponseContext) => ctx.respond({ ok: true }),
       )
 

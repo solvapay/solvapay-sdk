@@ -12,6 +12,10 @@
         "remaining": 2,
         "creditBalance": 25,
         "creditsPerUnit": 10
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

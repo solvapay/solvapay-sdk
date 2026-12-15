@@ -48,6 +48,7 @@ import {
   processPaymentIntentCore,
   reactivatePurchaseCore,
   type AutoRechargeInput,
+  type RecoveryTools,
   type SolvaPay,
 } from '@solvapay/server'
 import { z } from 'zod'
@@ -248,6 +249,12 @@ export interface SolvaPayDescriptorBundle {
    * embed the full payload in its `structuredContent`.
    */
   buildBootstrapPayload: BuildBootstrapPayloadFn
+  /**
+   * The recovery tools these descriptors register: the `account` tool's
+   * advertised views and `activate_plan`. Pass to paid and free tools so
+   * their refusal text names only these.
+   */
+  recoveryTools: RecoveryTools
 }
 
 /**
@@ -946,7 +953,15 @@ export function buildSolvaPayDescriptors(
     readPayload: extra => buildDefaultBootstrapPayload(extra),
   }
 
-  return { tools, resource, prompts, docsResources, bootstrapResource, buildBootstrapPayload }
+  return {
+    tools,
+    resource,
+    prompts,
+    docsResources,
+    bootstrapResource,
+    buildBootstrapPayload,
+    recoveryTools: { views: advertisedViewList, activatePlan: true },
+  }
 }
 
 /**

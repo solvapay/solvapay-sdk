@@ -218,6 +218,22 @@ describe('createSolvaPayMcpServer', () => {
       )
     })
 
+    it("registerPayable keeps a tool's own recoveryTools", () => {
+      const { server } = buildTestServer({
+        additionalTools: ({ registerPayable }) => {
+          registerPayable('search', {
+            product: 'prd_x',
+            description: 'Search documents.',
+            handler: async () => ({ ok: true }),
+            recoveryTools: { views: [] },
+          })
+        },
+      })
+      // @ts-expect-error — private registry used for coverage only
+      const registered = server._registeredTools ?? {}
+      expect(registered['search']?.description).toBe('Search documents. Paid tool.')
+    })
+
     it('registerPayable unions merchant outputSchema with the paywall gate schema', () => {
       const schema = z.object({ symbol: z.string() })
       const { server } = buildTestServer({

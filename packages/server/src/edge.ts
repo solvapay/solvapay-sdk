@@ -72,6 +72,7 @@ export type {
   NextAdapterOptions,
   PaywallArgs,
   PaywallMetadata,
+  RecoveryTools,
   PaywallStructuredContent,
   RetryOptions,
   WebhookEvent,

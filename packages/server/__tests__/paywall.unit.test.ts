@@ -143,7 +143,7 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       expect(mockApiClient.trackUsageCalls[0].outcome).toBe('paywall')
     })
 
-    it('produces an actionable payment_required message naming a recovery tool', async () => {
+    it('produces an actionable payment_required message with the checkout link', async () => {
       mockApiClient.shouldBlock = true
       const handler = vi.fn()
       const payable = solvaPay.payable({ product: 'test' })
@@ -163,8 +163,8 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       // `checkoutUrl` for terminal-first hosts.
       expect(sc.message).not.toMatch(/Remaining:\s*0/)
       expect(sc.message).not.toMatch(/below/i)
-      expect(sc.message).toMatch(/`account`/)
-      expect(sc.message).toMatch(/view:\s*'checkout'/)
+      // No recovery tools passed: the text names none and carries the link.
+      expect(sc.message).not.toMatch(/`account`|activate_plan/)
       expect(sc.message).toContain('https://example.com/checkout')
     })
 
@@ -1250,8 +1250,7 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       // Text-only paywall: message names the recovery viewer (`account`
       // with view: 'checkout' by default when no active plan resolves)
       // and inlines the URL for terminal-first hosts.
-      expect(decision.gate.message).toMatch(/`account`/)
-      expect(decision.gate.message).toMatch(/view:\s*'checkout'/)
+      expect(decision.gate.message).not.toMatch(/`account`|activate_plan/)
       expect(decision.gate.message).toContain('https://example.com/checkout')
       expect(decision.customerRef).toBe('cus_decide_blocked')
       // decide() emits the paywall-outcome usage event so observability

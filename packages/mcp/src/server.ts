@@ -12,7 +12,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/server'
 import type { BuildSolvaPayDescriptorsOptions } from '@solvapay/mcp-core'
-import type { SolvaPay } from '@solvapay/server'
+import type { RecoveryTools, SolvaPay } from '@solvapay/server'
 import {
   applyHideToolsByAudience,
   buildSolvaPayMcpServer,
@@ -138,10 +138,11 @@ export function bindAdditionalTools(
     productRef: string
     resourceUri: string
     buildBootstrap: NonNullable<RegisterPayableToolOptions['buildBootstrap']>
+    recoveryTools: RecoveryTools
   },
   additionalTools: (ctx: AdditionalToolsContext) => void,
 ): void {
-  const { solvaPay, productRef, resourceUri, buildBootstrap } = args
+  const { solvaPay, productRef, resourceUri, buildBootstrap, recoveryTools } = args
   const freeMeterOwners = new Map<string, { tools: string[]; limit: FreeLimit }>()
   const registerPayable: AdditionalToolsContext['registerPayable'] = (name, opts) => {
     // Spread `opts` *first* so an explicit `undefined` on
@@ -154,6 +155,7 @@ export function bindAdditionalTools(
       ...opts,
       product: opts.product ?? productRef,
       buildBootstrap: opts.buildBootstrap ?? buildBootstrap,
+      recoveryTools: opts.recoveryTools ?? recoveryTools,
     })
   }
   const registerFree: AdditionalToolsContext['registerFree'] = (name, opts) => {
@@ -177,6 +179,7 @@ export function bindAdditionalTools(
       sharedWith,
       product: opts.product ?? productRef,
       buildBootstrap: opts.buildBootstrap ?? buildBootstrap,
+      recoveryTools: opts.recoveryTools ?? recoveryTools,
     })
   }
   additionalTools({ server, solvaPay, resourceUri, productRef, registerPayable, registerFree })
@@ -213,6 +216,7 @@ export function createSolvaPayMcpServer(options: CreateSolvaPayMcpServerOptions)
         productRef,
         resourceUri,
         buildBootstrap: descriptors.buildBootstrapPayload,
+        recoveryTools: descriptors.recoveryTools,
       },
       additionalTools,
     )

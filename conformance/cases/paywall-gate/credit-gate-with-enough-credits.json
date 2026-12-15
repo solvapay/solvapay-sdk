@@ -42,6 +42,10 @@
           }
         ],
         "checkoutUrl": "https://checkout.conformance.test/s/8"
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

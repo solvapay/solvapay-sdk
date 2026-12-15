@@ -14,6 +14,10 @@
         "limit": 10,
         "purchaseRef": "pur_pw_2",
         "checkoutUrl": "https://checkout.conformance.test/s/9"
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

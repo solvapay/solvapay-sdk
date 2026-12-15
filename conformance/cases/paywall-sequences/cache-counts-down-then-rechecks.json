@@ -110,7 +110,7 @@
             "kind": "payment_required",
             "product": "prd_sequences",
             "checkoutUrl": "https://checkout.conformance.test/s/1",
-            "message": "You've reached the included usage for this period. [Open checkout](https://checkout.conformance.test/s/1) to continue (expires in 15 minutes), or call the `account` tool with view: 'checkout'.",
+            "message": "You've reached the included usage for this period. [Open checkout](https://checkout.conformance.test/s/1) to continue (expires in 15 minutes).",
             "planRef": "Pro",
             "meterName": "requests",
             "reason": "limit_reached",

@@ -11,6 +11,10 @@
         "withinLimits": true,
         "remaining": 1,
         "checkoutUrl": "https://checkout.conformance.test/s/7"
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

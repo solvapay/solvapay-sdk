@@ -6,6 +6,7 @@
  */
 
 import type { FreeLimit } from './client'
+import type { RecoveryTools } from './paywall'
 
 /**
  * Retry configuration options
@@ -103,6 +104,13 @@ export interface PayableOptions {
    * plan allows is recorded on `meterName` (or `requests`).
    */
   freeLimit?: FreeLimit
+
+  /**
+   * The recovery tools the MCP server registers (the `account` tool's views,
+   * `activate_plan`), so refusal text names only tools that exist. Set by the
+   * SDK's MCP server. Unset, the text names no tool.
+   */
+  recoveryTools?: RecoveryTools
 
   /**
    * Meter to charge against (defaults to `requests`).

@@ -13,6 +13,10 @@
         "plan": "free",
         "checkoutUrl": "https://pay.example.com/checkout",
         "activationRequired": true
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

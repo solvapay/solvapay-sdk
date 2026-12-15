@@ -12,6 +12,10 @@
         "remaining": 3,
         "plan": "pln_pw_pro",
         "checkoutUrl": "https://checkout.conformance.test/s/6"
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

@@ -1057,6 +1057,7 @@ export function createSolvaPay(config?: CreateSolvaPayConfig): SolvaPay {
         usageType: meterName,
         ...(options.toolName ? { toolName: options.toolName } : {}),
         ...(options.freeLimit ? { freeLimit: options.freeLimit } : {}),
+        ...(options.recoveryTools ? { recoveryTools: options.recoveryTools } : {}),
       }
 
       return {

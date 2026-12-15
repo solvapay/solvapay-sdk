@@ -82,7 +82,7 @@
             "kind": "payment_required",
             "product": "prd_sequences",
             "checkoutUrl": "https://checkout.conformance.test/s/2",
-            "message": "You've used 10 of 10 included requests this period. [Open checkout](https://checkout.conformance.test/s/2) to continue (expires in 15 minutes), or call the `account` tool with view: 'checkout'.",
+            "message": "You've used 10 of 10 included requests this period. [Open checkout](https://checkout.conformance.test/s/2) to continue (expires in 15 minutes).",
             "planRef": "Pro",
             "meterName": "requests",
             "included": {

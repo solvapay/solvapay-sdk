@@ -69,6 +69,22 @@ export interface PaywallMetadata {
    * the plan allows is still recorded on `meterName` (or `requests`).
    */
   freeLimit?: FreeLimit
+  /**
+   * The recovery tools the MCP server registers, so refusal and nudge text
+   * names only tools that exist. Set by the SDK's MCP server; unset, the
+   * text names no tool.
+   */
+  recoveryTools?: RecoveryTools
+}
+
+/**
+ * The SolvaPay recovery tools an MCP server registers. `views` are the
+ * `account` tool's views it accepts; `activatePlan` is whether it registers
+ * `activate_plan`. Refusal and nudge text names a tool only when it is here.
+ */
+export interface RecoveryTools {
+  views?: ReadonlyArray<'checkout' | 'account' | 'topup'>
+  activatePlan?: boolean
 }
 
 /**

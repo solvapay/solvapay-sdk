@@ -12,6 +12,10 @@
         "remaining": 0,
         "paywallReason": "limit_reached",
         "meterName": "free-tool_calls"
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },
