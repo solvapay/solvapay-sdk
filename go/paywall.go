@@ -445,7 +445,7 @@ func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, optio
 		}
 	}
 	// The made-up email: its holder, or a create with it.
-	resolved, resolveErr := p.resolveMadeUpEmail(ctx, key, body, options.ExternalRef, options.Email != "")
+	resolved, resolveErr := p.resolveMadeUpEmail(ctx, key, body, options.ExternalRef, options.Email != "" && options.ExternalRef != "")
 	if resolveErr != nil || resolved != "" {
 		return resolved, resolveErr
 	}
