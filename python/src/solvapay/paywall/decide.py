@@ -233,7 +233,7 @@ class Paywall:
                 return found
             # The made-up email: its holder, or a create with it. See _customer_details.
             resolved = await self._resolve_made_up_email(
-                key, external_ref, sent_name, create_first=bool(email)
+                key, external_ref, sent_name, create_first=bool(email and external_ref)
             )
             if resolved:
                 return resolved
