@@ -1,0 +1,101 @@
+package solvapay
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestMadeUpEmailIsTheFirst32HexCharactersOfSha256(t *testing.T) {
+	if got, want := madeUpEmail("auth0|6b20"), "user-94c507363dda587067b7ed0c58ade8dd@auto-created.local"; got != want {
+		t.Fatalf("madeUpEmail = %q, want %q", got, want)
+	}
+}
+
+func TestAcceptedName(t *testing.T) {
+	cases := map[string]string{
+		"Alex Developer":         "Alex Developer",
+		"  Ada  ":                "Ada",
+		"José Ñúñez":             "José Ñúñez",
+		"李小龙":                    "李小龙",
+		"O'Brien-Smith (Ops)":    "O'Brien-Smith (Ops)",
+		strings.Repeat("x", 100): strings.Repeat("x", 100),
+		"alex@example.com":       "",
+		"ada_l":                  "",
+		"Hi!":                    "",
+		"a|b":                    "",
+		strings.Repeat("x", 101): "",
+		strings.Repeat("😀", 51):  "",
+		"   ":                    "",
+	}
+	for name, want := range cases {
+		if got := acceptedName(name); got != want {
+			t.Errorf("acceptedName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// customerAPI fakes the customer endpoints: no customer by externalRef, a 409
+// on create, and existing (a JSON customer, or "" for none) by email.
+func customerAPI(t *testing.T, existing string, patched *map[string]any) *Paywall {
+	t.Helper()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Query().Get("externalRef") != "":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"statusCode":404,"message":"Customer not found"}`)
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"statusCode":409,"message":"Customer with identifier email already exists"}`)
+		case r.Method == http.MethodGet && r.URL.Query().Get("email") == madeUpEmail("auth0|ada"):
+			if existing == "" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, `{"statusCode":404,"message":"Customer not found"}`)
+				return
+			}
+			_, _ = io.WriteString(w, existing)
+		case r.Method == http.MethodPatch && r.URL.Path == "/v1/sdk/customers/cus_OLD":
+			_ = json.NewDecoder(r.Body).Decode(patched)
+			_, _ = io.WriteString(w, `{"reference":"cus_OLD","email":"x@auto-created.local","name":"x"}`)
+		default:
+			t.Errorf("unexpected API call %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(api.Close)
+	client, err := NewClient(Config{APIKey: "sk_test", APIBaseURL: api.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paywall, err := NewPaywall(client, PaywallOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return paywall
+}
+
+func TestAConflictLinksTheCustomerWithTheEmailAndNoUserID(t *testing.T) {
+	patched := map[string]any{}
+	paywall := customerAPI(t, `{"reference":"cus_OLD","email":"x@auto-created.local","name":"x"}`, &patched)
+	ref, err := paywall.EnsureCustomer(context.Background(), "auth0|ada", EnsureCustomerOptions{ExternalRef: "auth0|ada"})
+	if err != nil || ref != "cus_OLD" {
+		t.Fatalf("EnsureCustomer = %q, %v; want cus_OLD", ref, err)
+	}
+	if patched["externalRef"] != "auth0|ada" {
+		t.Fatalf("patched %v, want externalRef auth0|ada", patched)
+	}
+}
+
+func TestAConflictWithAnotherUsersCustomerFails(t *testing.T) {
+	paywall := customerAPI(t, `{"reference":"cus_OLD","email":"x@auto-created.local","name":"x","externalRef":"auth0|someone-else"}`, nil)
+	_, err := paywall.EnsureCustomer(context.Background(), "auth0|ada", EnsureCustomerOptions{ExternalRef: "auth0|ada"})
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != "customer_conflict" {
+		t.Fatalf("EnsureCustomer error = %v, want customer_conflict", err)
+	}
+}

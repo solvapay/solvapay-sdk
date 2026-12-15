@@ -346,6 +346,34 @@ func (p *Paywall) findByExternalRef(ctx context.Context, externalRef string) (st
 	return customer.Reference, nil
 }
 
+// linkByEmail is the customer with email, given externalRef when it has none.
+// "" when no customer has the email; one linked to another user is refused.
+func (p *Paywall) linkByEmail(ctx context.Context, email, externalRef string, conflict *Error) (string, error) {
+	customer, err := p.client.GetCustomerByEmail(ctx, email)
+	if err != nil {
+		var apiErr *Error
+		if errors.As(err, &apiErr) && apiErr.Status == 404 {
+			return "", nil
+		}
+		return "", err
+	}
+	if customer.ExternalRef != nil && *customer.ExternalRef != "" {
+		if *customer.ExternalRef != externalRef {
+			return "", &Error{
+				Code:    "customer_conflict",
+				Status:  409,
+				Message: fmt.Sprintf("The customer with this user's email (%s) belongs to another user", customer.Reference),
+				Body:    conflict.Body,
+			}
+		}
+		return customer.Reference, nil
+	}
+	if _, err := p.client.UpdateCustomer(ctx, customer.Reference, map[string]any{"externalRef": externalRef}); err != nil {
+		return "", err
+	}
+	return customer.Reference, nil
+}
+
 func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, options EnsureCustomerOptions) (string, error) {
 	if options.ExternalRef != "" {
 		found, err := p.findByExternalRef(ctx, options.ExternalRef)
@@ -353,13 +381,21 @@ func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, optio
 			return found, err
 		}
 	}
+	// The email given, else one made up from the user id (the same every time);
+	// the name only when the API takes it. See customer_details.go.
+	key := options.ExternalRef
+	if key == "" {
+		key = customerRef
+	}
 	email := options.Email
 	if email == "" {
-		email = fmt.Sprintf("%s-%d@auto-created.local", customerRef, p.now().UnixMilli())
+		email = madeUpEmail(key)
 	}
 	body := map[string]any{"email": email, "metadata": map[string]any{}}
-	if options.Name != "" {
-		body["name"] = options.Name
+	if name := acceptedName(options.Name); name != "" {
+		body["name"] = name
+	} else if strings.TrimSpace(options.Name) != "" {
+		p.logger.Warn("Creating customer without a name: SolvaPay takes letters, numbers, spaces and . , ' \" & / ( ) + : - (up to 100 characters)", "user", key)
 	}
 	if options.ExternalRef != "" {
 		body["externalRef"] = options.ExternalRef
@@ -376,6 +412,11 @@ func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, optio
 		found, lookupErr := p.findByExternalRef(ctx, options.ExternalRef)
 		if lookupErr != nil || found != "" {
 			return found, lookupErr
+		}
+		// A customer has the email sent but no user id: link it to this user.
+		linked, linkErr := p.linkByEmail(ctx, email, options.ExternalRef, apiErr)
+		if linkErr != nil || linked != "" {
+			return linked, linkErr
 		}
 	}
 	return "", &Error{
