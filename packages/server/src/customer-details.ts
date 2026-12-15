@@ -19,13 +19,19 @@ const MADE_UP_EMAIL_DOMAIN = 'auto-created.local'
 const ACCEPTED_NAME = /^[\p{L}\p{N} .,'"&/()+:-]*$/u
 const NAME_MAX_LENGTH = 100
 
-/** `user-<first 32 hex characters of sha256(id)>@auto-created.local`. */
-export async function madeUpEmail(id: string): Promise<string> {
+/**
+ * `user-<first 32 hex characters of sha256(id)>@auto-created.local`. With a
+ * `unique` number (the clock), `user-<hex>.<unique>@…`: for the one case where
+ * another user's customer holds the plain address.
+ */
+export async function madeUpEmail(id: string, unique?: number): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(id))
   const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join(
     '',
   )
-  return `user-${hex.slice(0, 32)}@${MADE_UP_EMAIL_DOMAIN}`
+  const local =
+    unique === undefined ? `user-${hex.slice(0, 32)}` : `user-${hex.slice(0, 32)}.${unique}`
+  return `${local}@${MADE_UP_EMAIL_DOMAIN}`
 }
 
 /** The name trimmed, or undefined when there is none or the API would refuse it. */
