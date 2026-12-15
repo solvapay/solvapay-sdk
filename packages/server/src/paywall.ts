@@ -869,7 +869,9 @@ export class SolvaPayPaywall {
               externalRef || customerRef,
               externalRef,
               name,
-              Boolean(options?.email),
+              // Without an externalRef a second customer could not be told apart
+              // from the first: keep the conflict.
+              Boolean(options?.email && externalRef),
             )
             if (resolved) {
               this.customerRefMapping.set(customerRef, resolved)
