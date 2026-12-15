@@ -161,6 +161,7 @@ class Paywall:
         self._limit_aliases: dict[str, tuple[str, float]] = {}
         self._limits_fetches: dict[str, asyncio.Future[Json]] = {}
         self._claims: dict[str, int] = {}
+        self._refusal_asks: dict[str, asyncio.Future[Json]] = {}
 
     # Customers ---------------------------------------------------------------
 
@@ -302,6 +303,21 @@ class Paywall:
             pending.add_done_callback(lambda _: self._limits_fetches.pop(key, None))
         return await asyncio.shield(pending)
 
+    async def _ask_refusal(self, key: str, body: Json) -> Json:
+        """One ask for the API's refusal, shared by refusals that arrive together
+        (the over-claimers of one shared check): one checkout session, not one each."""
+        pending = self._refusal_asks.get(key)
+        if pending is None:
+
+            async def fetch() -> Json:
+                response = await self.api.check_limits(body=body)
+                return response.model_dump(mode="json", by_alias=True, exclude_unset=True)
+
+            pending = asyncio.ensure_future(fetch())
+            self._refusal_asks[key] = pending
+            pending.add_done_callback(lambda _: self._refusal_asks.pop(key, None))
+        return await asyncio.shield(pending)
+
     async def decide(
         self,
         *,
@@ -336,6 +352,15 @@ class Paywall:
         cache_key = alias[0] if alias and now - alias[1] < self.limits_cache_ttl else key
         cached = self._limits.get(cache_key)
 
+        body: Json = {
+            "customerRef": backend_ref,
+            "productRef": product,
+            "meterName": usage_type,
+            "includeCheckoutSession": True,
+        }
+        if free_limit:
+            body["freeAllowance"] = free_limit.wire()
+
         limits: Json
         if cached and now - cached.timestamp < self.limits_cache_ttl:
             limits = cached.limits
@@ -351,14 +376,6 @@ class Paywall:
         else:
             self._limits.pop(cache_key, None)
             self._limit_aliases.pop(key, None)
-            body: Json = {
-                "customerRef": backend_ref,
-                "productRef": product,
-                "meterName": usage_type,
-                "includeCheckoutSession": True,
-            }
-            if free_limit:
-                body["freeAllowance"] = free_limit.wire()
             limits = await self._fetch_limits(key, body)
             remaining = limits["remaining"]
             if not limits["withinLimits"]:
@@ -391,10 +408,21 @@ class Paywall:
                 within = True
 
         if not within:
+            action = str(get(limits, "meterName") or usage_type)
+            if limits.get("withinLimits"):
+                # Refused on our own count (the last cached unit is used, or more
+                # parallel callers than units shared one check). The answer we
+                # counted down from allowed the call, and an allowing answer has
+                # no checkout link, plans or usage: ask the API for its refusal.
+                # When it still allows (the last call's usage not yet counted),
+                # the call stays refused, without a link.
+                fresh = await self._ask_refusal(f"{key}:refusal", body)
+                if not fresh.get("withinLimits"):
+                    limits = fresh
             await self.track_usage(
                 customer_ref=backend_ref,
                 product=product,
-                action=str(get(limits, "meterName") or usage_type),
+                action=action,
                 outcome="paywall",
                 request_id=request_id,
                 duration_ms=int((time.monotonic() - started) * 1000),
