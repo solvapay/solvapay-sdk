@@ -90,17 +90,40 @@ async def test_a_conflict_links_the_customer_with_the_email_and_no_user_id() -> 
 
 
 @respx.mock
-async def test_a_conflict_with_another_users_customer_fails() -> None:
+async def test_another_users_customer_on_the_made_up_email_gets_a_unique_address() -> None:
     lookup = respx.get(f"{BASE}/v1/sdk/customers")
     lookup.side_effect = [
         httpx.Response(404, json={"statusCode": 404}),
         httpx.Response(404, json={"statusCode": 404}),
         httpx.Response(200, json={**CUSTOMER, "externalRef": "someone_else"}),
     ]
-    respx.post(f"{BASE}/v1/sdk/customers").respond(409, json={"statusCode": 409, "message": "x"})
-    with pytest.raises(SolvaPayError) as caught:
-        await paywall().ensure_customer("user_1", "user_1")
-    assert caught.value.code == "customer_conflict"
+    create = respx.post(f"{BASE}/v1/sdk/customers")
+    create.side_effect = [
+        httpx.Response(409, json={"statusCode": 409, "message": "x"}),
+        httpx.Response(201, json={**CUSTOMER, "reference": "cus_2"}),
+    ]
+    assert await paywall().ensure_customer("user_1", "user_1") == "cus_2"
+    email = json.loads(create.calls.last.request.content)["email"]
+    assert email.startswith(made_up_email("user_1").split("@")[0] + ".")
+
+
+@respx.mock
+async def test_a_given_email_is_never_linked() -> None:
+    lookup = respx.get(f"{BASE}/v1/sdk/customers")
+    lookup.side_effect = [
+        httpx.Response(404, json={"statusCode": 404}),
+        httpx.Response(404, json={"statusCode": 404}),
+    ]
+    create = respx.post(f"{BASE}/v1/sdk/customers")
+    create.side_effect = [
+        httpx.Response(409, json={"statusCode": 409, "message": "x"}),
+        httpx.Response(201, json={**CUSTOMER, "reference": "cus_mine"}),
+    ]
+    patch = respx.patch(url__regex=r".*/v1/sdk/customers/.*")
+    ref = await paywall().ensure_customer("user_1", "user_1", email="victim@example.com")
+    assert ref == "cus_mine"
+    assert not patch.called
+    assert json.loads(create.calls.last.request.content)["email"] == made_up_email("user_1")
 
 
 @respx.mock

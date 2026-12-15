@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal, TypeVar
 
-from solvapay._customer_details import made_up_email, name_to_send
+from solvapay._customer_details import made_up_email, name_to_send, resolve_made_up_email
 
 from .._js import get, truthy
 from ..client import AsyncApiClient
@@ -198,32 +198,14 @@ class Paywall:
             raise
         return customer.reference
 
-    async def _link_by_email(
-        self, email: str, external_ref: str, conflict: SolvaPayError
-    ) -> str | None:
-        """The customer with ``email``, given ``external_ref`` when it has none.
-
-        None when no customer has the email; one linked to another user is refused.
-        """
+    async def _customer_by_email(self, email: str) -> tuple[str, str | None] | None:
         try:
             customer = await self.api.get_customer_by_query(email=email)
         except SolvaPayError as error:
             if error.status == 404:
                 return None
             raise
-        if customer.external_ref and customer.external_ref != external_ref:
-            raise SolvaPayError(
-                f"The customer with this user's email ({customer.reference}) belongs to "
-                "another user",
-                code="customer_conflict",
-                status=409,
-                body=conflict.body,
-            ) from conflict
-        if not customer.external_ref:
-            await self.api.update_customer(
-                reference=customer.reference, body={"externalRef": external_ref}
-            )
-        return customer.reference
+        return customer.reference, customer.external_ref
 
     async def _resolve_customer(
         self, customer_ref: str, external_ref: str | None, email: str | None, name: str | None
@@ -249,14 +231,12 @@ class Paywall:
             found = await self._find_by_external_ref(external_ref) if external_ref else None
             if found:
                 return found
-            # A customer has the email sent but no user id: link it to this user.
-            linked = (
-                await self._link_by_email(body["email"], external_ref, error)
-                if external_ref
-                else None
+            # The made-up email: its holder, or a create with it. See _customer_details.
+            resolved = await self._resolve_made_up_email(
+                key, external_ref, sent_name, create_first=bool(email)
             )
-            if linked:
-                return linked
+            if resolved:
+                return resolved
             raise SolvaPayError(
                 f"A customer for {customer_ref} already exists and is not linked to it: "
                 f"{error.message}. Link the existing customer to this externalRef.",
@@ -265,6 +245,31 @@ class Paywall:
                 body=error.body,
             ) from error
         return created.reference
+
+    async def _resolve_made_up_email(
+        self, key: str, external_ref: str | None, name: str | None, *, create_first: bool
+    ) -> str | None:
+        async def create(address: str) -> str:
+            body: Json = {"email": address, "metadata": {}}
+            if name:
+                body["name"] = name
+            if external_ref:
+                body["externalRef"] = external_ref
+            return (await self.api.create_customer(body=body)).reference
+
+        async def link(reference: str) -> None:
+            await self.api.update_customer(reference=reference, body={"externalRef": external_ref})
+
+        return await resolve_made_up_email(
+            key,
+            has_external_ref=bool(external_ref),
+            create_first=create_first,
+            now_ms=lambda: int(time.time() * 1000),
+            create=create,
+            is_conflict=lambda error: isinstance(error, SolvaPayError) and error.status == 409,
+            find_by_email=self._customer_by_email,
+            link=link,
+        )
 
     # Limits ------------------------------------------------------------------
 

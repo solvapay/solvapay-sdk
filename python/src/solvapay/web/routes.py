@@ -26,7 +26,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, TypeGuard, TypeVar
 
-from solvapay._customer_details import made_up_email, name_to_send
+from solvapay._customer_details import made_up_email, name_to_send, resolve_made_up_email
 
 try:
     from starlette.requests import Request
@@ -992,11 +992,7 @@ class SolvaPayRoutes:
             raise
         return customer.reference
 
-    async def _link_by_email(self, email: str, user_id: str, conflict: SolvaPayError) -> str | None:
-        """The customer with ``email``, given ``user_id`` as externalRef when it has none.
-
-        None when no customer has the email; one linked to another user is refused.
-        """
+    async def _customer_by_email(self, email: str) -> tuple[str, str | None] | None:
         try:
             customer = await self.api.typed(
                 "Get customer", self.api.client.get_customer_by_query(email=email)
@@ -1005,22 +1001,16 @@ class SolvaPayRoutes:
             if error.status == 404:
                 return None
             raise
-        if customer.external_ref and customer.external_ref != user_id:
-            raise SolvaPayError(
-                f"The customer with this user's email ({customer.reference}) belongs to "
-                "another user",
-                code="customer_conflict",
-                status=409,
-                body=conflict.body,
-            ) from conflict
-        if not customer.external_ref:
-            await self.api.typed(
-                "Update customer",
-                self.api.client.update_customer(
-                    reference=customer.reference, body={"externalRef": user_id}
-                ),
-            )
-        return customer.reference
+        return customer.reference, customer.external_ref
+
+    async def _create_customer(self, body: Json) -> str:
+        created = await self.api.call("Create customer", "POST", "/v1/sdk/customers", body=body)
+        # Read as sent, not as a CustomerResponse: the create answers the new reference,
+        # not always with the rest of the customer.
+        ref = created.get("reference") if isinstance(created, dict) else None
+        if not isinstance(ref, str) or not ref:
+            raise _invalid("a created customer", created)
+        return ref
 
     async def _resolve_customer(self, user: User) -> str:
         found = await self._find_customer(user.id)
@@ -1035,7 +1025,7 @@ class SolvaPayRoutes:
             body["name"] = name
         body["externalRef"] = user.id
         try:
-            created = await self.api.call("Create customer", "POST", "/v1/sdk/customers", body=body)
+            return await self._create_customer(body)
         except SolvaPayError as error:
             if error.status != 409:
                 raise
@@ -1044,10 +1034,19 @@ class SolvaPayRoutes:
             again = await self._find_customer(user.id)
             if again is not None:
                 return again
-            # A customer has the email sent but no user id: link it to this user.
-            linked = await self._link_by_email(body["email"], user.id, error)
-            if linked is not None:
-                return linked
+            # The made-up email: its holder, or a create with it. See _customer_details.
+            resolved = await resolve_made_up_email(
+                user.id,
+                has_external_ref=True,
+                create_first=bool(user.email),
+                now_ms=lambda: int(time.time() * 1000),
+                create=lambda address: self._create_customer({**body, "email": address}),
+                is_conflict=lambda e: isinstance(e, SolvaPayError) and e.status == 409,
+                find_by_email=self._customer_by_email,
+                link=lambda reference: self._link(reference, user.id),
+            )
+            if resolved:
+                return resolved
             raise SolvaPayError(
                 f"A customer for {user.id} already exists and is not linked to it: "
                 f"{error.message}. Link the existing customer to this externalRef.",
@@ -1055,12 +1054,12 @@ class SolvaPayRoutes:
                 status=409,
                 body=error.body,
             ) from error
-        # Read as sent, not as a CustomerResponse: the create answers the new reference,
-        # not always with the rest of the customer.
-        ref = created.get("reference") if isinstance(created, dict) else None
-        if not isinstance(ref, str) or not ref:
-            raise _invalid("a created customer", created)
-        return ref
+
+    async def _link(self, reference: str, user_id: str) -> None:
+        await self.api.typed(
+            "Update customer",
+            self.api.client.update_customer(reference=reference, body={"externalRef": user_id}),
+        )
 
 
 def routes(solvapay: SolvaPay, *, get_user: GetUser, base_path: str = "/api") -> SolvaPayRoutes:
