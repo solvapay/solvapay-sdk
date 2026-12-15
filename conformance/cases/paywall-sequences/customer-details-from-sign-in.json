@@ -30,7 +30,8 @@
           "path": "/v1/sdk/customers",
           "body": {
             "reference": "cus_SI01",
-            "externalRef": "auth0|6b2048c458df61a5950b2399"
+            "externalRef": "auth0|6b2048c458df61a5950b2399",
+            "email": "user-9ef323dcf61286fcf057579ce17dc717@auto-created.local"
           }
         }
       ],
@@ -79,7 +80,9 @@
           "path": "/v1/sdk/customers",
           "body": {
             "reference": "cus_SI02",
-            "externalRef": "google-oauth2|1045"
+            "externalRef": "google-oauth2|1045",
+            "email": "user-2dd36d7a664fa423d74fe7d2e4e7a1c3@auto-created.local",
+            "name": "José Ñúñez"
           }
         }
       ],
@@ -129,7 +132,9 @@
           "path": "/v1/sdk/customers",
           "body": {
             "reference": "cus_SI03",
-            "externalRef": "auth0|li-1"
+            "externalRef": "auth0|li-1",
+            "email": "user-070a06bf67f9eedc027396f2d18fbf5a@auto-created.local",
+            "name": "李小龙"
           }
         }
       ],
@@ -179,7 +184,8 @@
           "path": "/v1/sdk/customers",
           "body": {
             "reference": "cus_SI04",
-            "externalRef": "github|ada_l"
+            "externalRef": "github|ada_l",
+            "email": "user-12ef83da93f4c4dde01bb18b8bd87e5c@auto-created.local"
           }
         }
       ],
@@ -228,7 +234,8 @@
           "path": "/v1/sdk/customers",
           "body": {
             "reference": "cus_SI05",
-            "externalRef": "auth0|hi"
+            "externalRef": "auth0|hi",
+            "email": "user-917d3b1097ce1c7aa3e9178d95010798@auto-created.local"
           }
         }
       ],
