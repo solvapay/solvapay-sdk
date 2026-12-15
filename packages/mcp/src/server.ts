@@ -155,7 +155,7 @@ export function bindAdditionalTools(
       ...opts,
       product: opts.product ?? productRef,
       buildBootstrap: opts.buildBootstrap ?? buildBootstrap,
-      recoveryTools,
+      recoveryTools: opts.recoveryTools ?? recoveryTools,
     })
   }
   const registerFree: AdditionalToolsContext['registerFree'] = (name, opts) => {
@@ -179,7 +179,7 @@ export function bindAdditionalTools(
       sharedWith,
       product: opts.product ?? productRef,
       buildBootstrap: opts.buildBootstrap ?? buildBootstrap,
-      recoveryTools,
+      recoveryTools: opts.recoveryTools ?? recoveryTools,
     })
   }
   additionalTools({ server, solvaPay, resourceUri, productRef, registerPayable, registerFree })
