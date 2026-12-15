@@ -119,7 +119,14 @@ func recoveryFields(limits map[string]any, kind PaywallStateKind, fields jsObjec
 // message. When the customer is out of credits and every paid plan is
 // pay-as-you-go, the gate is activation_required with the plans attached, so
 // clients show top-up copy; the message still names the top-up.
-func BuildPaywallGate(productRef string, limits map[string]any) map[string]any {
+// tools are the recovery tools the MCP server registers; nil names none in
+// the message.
+// tools is optional: pass at most one RecoveryTools (more panics).
+func BuildPaywallGate(productRef string, limits map[string]any, tools ...RecoveryTools) map[string]any {
+	return buildPaywallGate(productRef, limits, oneRecoveryTools(tools))
+}
+
+func buildPaywallGate(productRef string, limits map[string]any, tools *RecoveryTools) map[string]any {
 	checkoutURL := jsGet(limits, "checkoutUrl")
 	kind := ClassifyPaywallState(limits)
 	activation := jsTruthy(jsGet(limits, "activationRequired")) ||
@@ -149,6 +156,6 @@ func BuildPaywallGate(productRef string, limits map[string]any) map[string]any {
 	gate.set("balance", jsGet(limits, "balance"))
 	gate.set("productDetails", jsGet(limits, "product"))
 	recoveryFields(limits, kind, gate)
-	gate["message"] = BuildGateMessage(kind, gate)
+	gate["message"] = buildGateMessage(kind, gate, tools)
 	return gate
 }
