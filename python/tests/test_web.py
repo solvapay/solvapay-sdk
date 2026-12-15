@@ -175,3 +175,23 @@ async def test_a_failed_customer_read_is_an_error_not_an_empty_account() -> None
     response = await send(routes(solvapay(), get_user=as_user), "GET", "/api/check-purchase")
     assert response.status_code == 503
     assert response.json()["error"] == 'Get customer failed (503): {"message":"Unavailable"}'
+
+
+@respx.mock
+async def test_a_sign_in_email_that_conflicts_falls_back_to_the_made_up_email() -> None:
+    """A sign-in email may be unverified: its customer is never linked to this user."""
+    from solvapay._customer_details import made_up_email
+
+    respx.get(f"{API}/v1/sdk/customers").respond(404, json={"statusCode": 404})
+    create = respx.post(f"{API}/v1/sdk/customers")
+    create.side_effect = [
+        httpx.Response(409, json={"statusCode": 409, "message": "email exists"}),
+        httpx.Response(201, json={**CUSTOMER, "reference": "cus_mine"}),
+    ]
+    respx.get(f"{API}/v1/sdk/customers/cus_mine/balance").respond(503, json={"message": "x"})
+    patch = respx.patch(url__regex=r".*/v1/sdk/customers/.*")
+    app = routes(solvapay(), get_user=as_user)
+    await send(app, "GET", "/api/customer-balance")
+    sent = [json.loads(call.request.content)["email"] for call in create.calls]
+    assert sent == ["ada@example.com", made_up_email("user_1")]
+    assert not patch.called
