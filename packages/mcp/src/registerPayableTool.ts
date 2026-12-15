@@ -140,7 +140,10 @@ export function registerPayableTool<
       ? z.union([outputSchema, PaywallStructuredContentSchema])
       : undefined
 
-  const accountHint = 'Paid tool — call `account` for current balance and cost per call.'
+  // Names the `account` tool only when the server registers its account view.
+  const accountHint = recoveryTools?.views?.includes('account')
+    ? 'Paid tool — call `account` for current balance and cost per call.'
+    : 'Paid tool.'
   const descriptionWithHint = description
     ? `${description.replace(/\s+$/, '')} ${accountHint}`
     : accountHint
