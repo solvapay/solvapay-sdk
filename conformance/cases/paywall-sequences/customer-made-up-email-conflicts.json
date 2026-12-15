@@ -1,0 +1,260 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-sequences",
+  "case": "customer-made-up-email-conflicts",
+  "description": "A create that conflicts on the made-up email is resolved through that email, and only that email: nobody else can claim it, while a sign-in email may be unverified. A customer holding it with no user id is this user's (made earlier without an externalRef, by another process or run) and is returned, given the externalRef when there is one. One linked to another user keeps the address: the customer is created once under user-<hex>.<clock ms>@auto-created.local instead.",
+  "setup": {
+    "productRef": "prd_mu"
+  },
+  "steps": [
+    {
+      "fn": "ensureCustomer",
+      "clock": "2026-12-15T10:00:00.000Z",
+      "args": {
+        "customerRef": "user_mu_1"
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/customers",
+          "status": 409,
+          "body": {
+            "statusCode": 409,
+            "message": "Customer with identifier email user-7a7424b8466489b924741b59a64445a0@auto-created.local already exists",
+            "error": "Conflict"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_MU01",
+            "email": "user-7a7424b8466489b924741b59a64445a0@auto-created.local",
+            "name": "user-7a7424b8466489b924741b59a64445a0"
+          }
+        }
+      ],
+      "expect": {
+        "result": "cus_MU01",
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/customers",
+            "body": {
+              "email": "user-7a7424b8466489b924741b59a64445a0@auto-created.local",
+              "metadata": {}
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "email": "user-7a7424b8466489b924741b59a64445a0@auto-created.local"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "ensureCustomer",
+      "clock": "2026-12-15T10:00:01.000Z",
+      "args": {
+        "customerRef": "auth0|mu2",
+        "externalRef": "auth0|mu2"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "status": 404,
+          "body": {
+            "statusCode": 404,
+            "message": "Customer not found"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/customers",
+          "status": 409,
+          "body": {
+            "statusCode": 409,
+            "message": "Customer with identifier email user-3de19df2695f5c9a6e2924e06b520cea@auto-created.local already exists",
+            "error": "Conflict"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "status": 404,
+          "body": {
+            "statusCode": 404,
+            "message": "Customer not found"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_MU02",
+            "email": "user-3de19df2695f5c9a6e2924e06b520cea@auto-created.local",
+            "name": "Ada"
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/v1/sdk/customers/cus_MU02",
+          "body": {
+            "reference": "cus_MU02",
+            "email": "user-3de19df2695f5c9a6e2924e06b520cea@auto-created.local",
+            "name": "Ada",
+            "externalRef": "auth0|mu2"
+          }
+        }
+      ],
+      "expect": {
+        "result": "cus_MU02",
+        "apiCalls": [
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "externalRef": "auth0|mu2"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/customers",
+            "body": {
+              "email": "user-3de19df2695f5c9a6e2924e06b520cea@auto-created.local",
+              "metadata": {},
+              "externalRef": "auth0|mu2"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "externalRef": "auth0|mu2"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "email": "user-3de19df2695f5c9a6e2924e06b520cea@auto-created.local"
+            }
+          },
+          {
+            "method": "PATCH",
+            "path": "/v1/sdk/customers/cus_MU02",
+            "body": {
+              "externalRef": "auth0|mu2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "ensureCustomer",
+      "clock": "2026-12-15T10:00:02.000Z",
+      "args": {
+        "customerRef": "auth0|mu3",
+        "externalRef": "auth0|mu3"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "status": 404,
+          "body": {
+            "statusCode": 404,
+            "message": "Customer not found"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/customers",
+          "status": 409,
+          "body": {
+            "statusCode": 409,
+            "message": "Customer with identifier email user-9756cba1aeecfd12f1daf5de7f8e321c@auto-created.local already exists",
+            "error": "Conflict"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "status": 404,
+          "body": {
+            "statusCode": 404,
+            "message": "Customer not found"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_OTHER",
+            "email": "user-9756cba1aeecfd12f1daf5de7f8e321c@auto-created.local",
+            "name": "Bo",
+            "externalRef": "auth0|someone-else"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_MU03",
+            "email": "x@auto-created.local",
+            "name": "x",
+            "externalRef": "auth0|mu3"
+          }
+        }
+      ],
+      "expect": {
+        "result": "cus_MU03",
+        "apiCalls": [
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "externalRef": "auth0|mu3"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/customers",
+            "body": {
+              "email": "user-9756cba1aeecfd12f1daf5de7f8e321c@auto-created.local",
+              "metadata": {},
+              "externalRef": "auth0|mu3"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "externalRef": "auth0|mu3"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "email": "user-9756cba1aeecfd12f1daf5de7f8e321c@auto-created.local"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/customers",
+            "body": {
+              "email": "user-9756cba1aeecfd12f1daf5de7f8e321c.1797328802000@auto-created.local",
+              "externalRef": "auth0|mu3",
+              "metadata": {}
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

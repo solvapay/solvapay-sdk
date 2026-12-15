@@ -170,6 +170,7 @@
     "paywall-sequences/customer-details-from-sign-in.json": "sha256:b30ab0cce2088265fd988a8fada9c6e13050e82c07e22cbe720efd5179e8aae3",
     "paywall-sequences/customer-is-created-when-missing.json": "sha256:0acc2a9effc2bd647533b8abf6f5566d730bd7aae1224d4f4e96a2648f2ec840",
     "paywall-sequences/customer-is-resolved-once.json": "sha256:c90d977f8f21d86460fece00cef9dae85bd2ee462a93e54386de63a5d47c857a",
+    "paywall-sequences/customer-made-up-email-conflicts.json": "sha256:30a4c68a52d67e2125f87439a04a6dc76661ff4de91cfe032c0d245a88ec96e2",
     "paywall-sequences/ensure-customer-with-details.json": "sha256:b3b6cbdb3db319a10265d61a7009a1d3c620c438f47c9006abb0c64d519bc3e1",
     "paywall-sequences/errors-check-limits-fails.json": "sha256:a574419cb73ea645503d6cd5611d4ce5d5aa8bb3b3d0d2d5bcc8c79aba0e23c2",
     "paywall-sequences/errors-customer-conflict-unresolved.json": "sha256:28548dff7f6050d2a8db06800da6f19d534acf2cbb2c8b94552862aafd9715d1",
