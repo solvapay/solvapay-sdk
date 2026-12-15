@@ -19,7 +19,7 @@
       "kind": "payment_required",
       "product": "prd_x",
       "checkoutUrl": "",
-      "message": "You've reached the included usage for this period. No checkout link came with this refusal; call the tool again to get one.",
+      "message": "You've reached the included usage for this period. No checkout link came with this refusal.",
       "planRef": "free",
       "reason": "limit_reached",
       "nextAction": "checkout",

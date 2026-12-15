@@ -30,7 +30,7 @@
       "kind": "payment_required",
       "product": "prd_pw_gate",
       "checkoutUrl": "",
-      "message": "Included usage is exhausted. No checkout link came with this refusal; call the tool again to get one. Or call the `account` tool with view: 'checkout' to pick a plan.",
+      "message": "Included usage is exhausted. No checkout link came with this refusal. Or call the `account` tool with view: 'checkout' to pick a plan.",
       "balance": {
         "creditBalance": 1500,
         "creditsPerMinorUnit": 100,
