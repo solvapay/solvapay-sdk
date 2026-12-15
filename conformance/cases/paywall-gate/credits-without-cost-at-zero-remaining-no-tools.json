@@ -24,7 +24,7 @@
       "kind": "payment_required",
       "product": "prd_pw_gate",
       "checkoutUrl": "",
-      "message": "Included usage is exhausted. No checkout link came with this refusal; call the tool again to get one.",
+      "message": "Included usage is exhausted. No checkout link came with this refusal.",
       "balance": {
         "creditBalance": 1500,
         "creditsPerMinorUnit": 100,

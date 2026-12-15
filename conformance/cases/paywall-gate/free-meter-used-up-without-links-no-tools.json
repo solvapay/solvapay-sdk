@@ -20,7 +20,7 @@
       "kind": "payment_required",
       "product": "prd_pw_gate",
       "checkoutUrl": "",
-      "message": "You've used all free tool calls for this period. No checkout link came with this refusal; call the tool again to get one.",
+      "message": "You've used all free tool calls for this period. No checkout link came with this refusal.",
       "meterName": "free-tool_calls",
       "reason": "limit_reached",
       "nextAction": "checkout",

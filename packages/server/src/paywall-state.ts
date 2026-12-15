@@ -233,9 +233,10 @@ type ViewerView = 'checkout' | 'account' | 'topup'
 
 /**
  * Said when a refusal carries no checkout link and the server has no tool to
- * get one: the next call asks the API, whose refusal carries the link.
+ * get one. It gives no retry advice: a refusal the handler makes itself comes
+ * back the same on every call.
  */
-const NO_LINK = 'No checkout link came with this refusal; call the tool again to get one.'
+const NO_LINK = 'No checkout link came with this refusal.'
 
 /** "call the `account` tool with view: '…'", or null when the server has no such view. */
 function viewer(tools: RecoveryTools | undefined, view: ViewerView): string | null {
