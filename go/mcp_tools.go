@@ -22,7 +22,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// PaidToolHint is what a paid tool's description ends with.
+// PaidToolHint is what a paid tool's description ends with when the server
+// has the account tool's account view (otherwise "Paid tool.").
 const PaidToolHint = "Paid tool — call `account` for current balance and cost per call."
 
 // PaidToolHandler answers one allowed call. args are the call's arguments,
@@ -80,7 +81,7 @@ func withHint(description, hint string) string {
 // RegisterPayable adds a paid tool on the server's product (or tool.Product):
 // each call is checked against the customer's plan.
 func (s *MCPServer) RegisterPayable(name string, tool PaidTool) error {
-	return s.registerPaid(name, tool, nil, withHint(tool.Description, PaidToolHint))
+	return s.registerPaid(name, tool, nil, withHint(tool.Description, paidToolHint(s.recoveryTools())))
 }
 
 // RegisterFree adds a free tool: limit.Cap calls per window, then a plan is
@@ -113,6 +114,15 @@ func (s *MCPServer) RegisterFree(name string, limit FreeLimit, tool PaidTool) er
 	}
 	s.mu.Unlock()
 	return nil
+}
+
+// paidToolHint is PaidToolHint when tools has the account view, else
+// "Paid tool.".
+func paidToolHint(tools *RecoveryTools) string {
+	if viewer(tools, "account") != "" {
+		return PaidToolHint
+	}
+	return "Paid tool."
 }
 
 // recoveryTools are the recovery tools this server registers: the account

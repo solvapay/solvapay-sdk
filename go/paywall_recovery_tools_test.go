@@ -38,3 +38,28 @@ func TestGateTextNamesOnlyRegisteredViews(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
+
+// A server whose Views leave out the account view (an empty list leaves the
+// account tool out) gets descriptions that do not name it.
+func TestToolHintsFollowTheServersViews(t *testing.T) {
+	client, err := NewClient(Config{APIKey: "sk_test", APIBaseURL: "https://api.example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		views []string
+		want  string
+	}{
+		{nil, PaidToolHint},
+		{[]string{"checkout"}, "Paid tool."},
+		{[]string{}, "Paid tool."},
+	} {
+		server, err := NewMCPServer(MCPServerOptions{Client: client, ProductRef: "prd_1", PublicBaseURL: "https://mcp.example.com", Views: c.views})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := paidToolHint(server.recoveryTools()); got != c.want {
+			t.Errorf("views %v: paid hint %q, want %q", c.views, got, c.want)
+		}
+	}
+}
