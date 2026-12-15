@@ -61,3 +61,22 @@ def test_description_hints_follow_the_account_view() -> None:
     assert free_tool_description_suffix(limit, None, with_account).endswith(
         "Call `account` for remaining usage."
     )
+
+
+def test_server_built_directly_names_no_tool() -> None:
+    from mcp.server.mcpserver import MCPServer
+
+    from solvapay.mcp.auth import SolvaPayTokenVerifier
+    from solvapay.mcp.server import SolvaPayMcpServer
+    from solvapay.solvapay import create_solvapay
+
+    server = SolvaPayMcpServer(
+        server=MCPServer(name="t"),
+        solvapay=create_solvapay(api_key="sk_test", product_ref="prd_1"),
+        product_ref="prd_1",
+        mcp_path="/mcp",
+        public_base_url="https://mcp.example.test",
+        resource_uri="ui://t/app.html",
+        token_verifier=SolvaPayTokenVerifier(api_base_url="https://api.example.test"),
+    )
+    assert server.recovery_tools is None

@@ -102,11 +102,12 @@ class SolvaPayMcpServer:
         public_base_url: str,
         resource_uri: str,
         token_verifier: SolvaPayTokenVerifier,
-        recovery_tools: RecoveryTools,
+        recovery_tools: RecoveryTools | None = None,
     ) -> None:
         self.server = server
         # The recovery tools this server registers (the account tool's enabled
         # views, activate_plan): refusal and description text names only these.
+        # create_solvapay_mcp_server sets it; None names no tool.
         self.recovery_tools = recovery_tools
         self.token_verifier = token_verifier
         self.solvapay = solvapay
