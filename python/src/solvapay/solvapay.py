@@ -36,6 +36,7 @@ from .paywall.decide import (
     PaywallDecision,
     PaywallError,
 )
+from .paywall.state import RecoveryTools
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -67,6 +68,7 @@ class SolvaPay:
         meter: str | None = None,
         free_limit: FreeLimit | None = None,
         tool_name: str | None = None,
+        recovery_tools: RecoveryTools | None = None,
     ) -> PaywallDecision:
         """``allow`` or ``gate`` for one paid call, for a handler you run yourself.
 
@@ -79,6 +81,7 @@ class SolvaPay:
             meter=meter,
             free_limit=free_limit,
             tool_name=tool_name,
+            recovery_tools=recovery_tools,
         )
 
     def payable(
@@ -88,6 +91,7 @@ class SolvaPay:
         meter: str | None = None,
         free_limit: FreeLimit | None = None,
         customer_ref_arg: str = "customer_ref",
+        recovery_tools: RecoveryTools | None = None,
     ) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
         """Makes an async function paid. Raises ``PaywallError`` (with ``.gate``) when gated.
 
@@ -114,6 +118,7 @@ class SolvaPay:
                     meter=meter,
                     free_limit=free_limit,
                     tool_name=handler.__name__,
+                    recovery_tools=recovery_tools,
                 )
                 if decision.gate is not None:
                     raise PaywallError(decision.gate)
