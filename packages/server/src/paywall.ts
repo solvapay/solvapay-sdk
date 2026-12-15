@@ -554,7 +554,7 @@ export class SolvaPayPaywall {
             plan: '',
             ...(checkoutUrl !== undefined ? { checkoutUrl } : {}),
           }
-      const gate = buildPaywallGate(product, gateLimits)
+      const gate = buildPaywallGate(product, gateLimits, metadata.recoveryTools)
 
       return {
         outcome: 'gate',

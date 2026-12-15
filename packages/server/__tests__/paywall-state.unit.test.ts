@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildGateMessage,
-  buildNudgeMessage,
+  buildGateMessage as buildGateMessageWith,
+  buildNudgeMessage as buildNudgeMessageWith,
   classifyPaywallState,
   type PaywallState,
 } from '../src/paywall-state'
-import type { LimitResponseWithPlan, PaywallStructuredContent } from '../src/types'
+import type { LimitResponseWithPlan, PaywallStructuredContent, RecoveryTools } from '../src/types'
+
+// Every recovery tool, as the SDK's MCP server registers them. The tests
+// below describe that server's text; "text without the recovery tools"
+// covers a server that has none.
+const ALL_TOOLS: RecoveryTools = { views: ['checkout', 'account', 'topup'], activatePlan: true }
+const buildGateMessage = (state: PaywallState, gate: PaywallStructuredContent) =>
+  buildGateMessageWith(state, gate, ALL_TOOLS)
+const buildNudgeMessage = (state: PaywallState, limits: LimitResponseWithPlan | null) =>
+  buildNudgeMessageWith(state, limits, ALL_TOOLS)
 
 function limits(partial: Partial<LimitResponseWithPlan> = {}): LimitResponseWithPlan {
   return {
@@ -662,5 +671,82 @@ describe('buildGateMessage copy rewrite', () => {
     expect(msg).toMatch(/Adding credits will not help, because Pro does not spend them/)
     expect(msg).toMatch(/Or switch plan: \[Pay as you go\]/)
     expect(msg).not.toMatch(/included units/)
+  })
+})
+
+describe('text without the recovery tools', () => {
+  // A merchant's own MCP server on `payable.mcp` registers none of the
+  // SolvaPay recovery tools: the text must not send the model to them.
+  const url = 'https://example.test/checkout'
+  const states: PaywallState['kind'][] = [
+    'limit_reached',
+    'activation_required',
+    'topup_required',
+    'upgrade_required',
+    'reactivation_required',
+  ]
+  const namesATool = /`account`|activate_plan|view:/
+
+  it.each(states)('%s names no tool and carries the checkout link', kind => {
+    const msg = buildGateMessageWith({ kind }, gate({ checkoutUrl: url }))
+    expect(msg).not.toMatch(namesATool)
+    expect(msg).toContain(`(${url})`)
+  })
+
+  it.each(states)('%s without a link says how to get one', kind => {
+    const msg = buildGateMessageWith({ kind }, gate({ checkoutUrl: '' }))
+    expect(msg).not.toMatch(namesATool)
+    expect(msg).toContain('call the tool again to get one')
+  })
+
+  it('a plan ladder still lists the plan links, with no account sentence', () => {
+    const plans = [
+      {
+        reference: 'pln_pro',
+        name: 'Pro',
+        type: 'recurring',
+        price: 900,
+        currency: 'USD',
+        requiresPayment: true,
+        checkoutUrl: 'https://example.test/checkout?plan=pln_pro',
+      },
+    ] as PaywallStructuredContent['plans']
+    const msg = buildGateMessageWith(
+      { kind: 'limit_reached' },
+      gate({ plans, meterName: 'free-lookups', included: { total: 1, used: 1, remaining: 0 } }),
+    )
+    expect(msg).toBe(
+      "You've used all 1 free lookups for this period. Pick a plan to keep going: [Pro](https://example.test/checkout?plan=pln_pro) (first link used closes the rest; links expire in 15 minutes).",
+    )
+  })
+
+  it('names only the views the server has', () => {
+    const msg = buildGateMessageWith(
+      { kind: 'reactivation_required' },
+      gate({ checkoutUrl: url }),
+      {
+        views: ['account'],
+      },
+    )
+    expect(msg).toBe(
+      `Your previous plan is no longer active. Call the \`account\` tool with view: 'account' to reactivate it. Or [Open checkout](${url}) to pick a new plan (expires in 15 minutes).`,
+    )
+  })
+
+  it('nudges carry the link alone, or nothing', () => {
+    const withLink = buildNudgeMessageWith(
+      { kind: 'topup_required' },
+      limits({
+        withinLimits: true,
+        remaining: 3,
+        checkoutUrl: url,
+        creditBalance: 30,
+        creditsPerUnit: 10,
+      }),
+    )
+    expect(withLink).not.toMatch(namesATool)
+    expect(withLink).toContain(`[Open checkout](${url}) to add more.`)
+    const activation = buildNudgeMessageWith({ kind: 'activation_required' }, null)
+    expect(activation).toBe('Heads up — this plan still needs activation.')
   })
 })

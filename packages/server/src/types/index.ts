@@ -70,6 +70,7 @@ export type {
   PaywallGateRecoveryFields,
   PaywallNextAction,
   PaywallToolResult,
+  RecoveryTools,
 } from './paywall'
 export { isPaywallStructuredContent, PAYWALL_NEXT_ACTIONS, PAYWALL_REASONS } from './paywall'
 

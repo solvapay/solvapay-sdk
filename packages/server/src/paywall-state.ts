@@ -13,7 +13,12 @@
  */
 
 import { creditsToDisplayMinorUnits, minorUnitsPerMajor } from '@solvapay/core'
-import type { PaywallNextAction, LimitResponseWithPlan, PaywallStructuredContent } from './types'
+import type {
+  PaywallNextAction,
+  LimitResponseWithPlan,
+  PaywallStructuredContent,
+  RecoveryTools,
+} from './types'
 
 /**
  * How long a checkout session URL stays valid. Stated inline in gate
@@ -224,22 +229,42 @@ export function planLadder(gate: PaywallStructuredContent): string | null {
 
 const VIEWER_TOOL = 'account'
 
-function callViewer(view?: 'checkout' | 'account' | 'topup'): string {
-  return view
+type ViewerView = 'checkout' | 'account' | 'topup'
+
+/**
+ * Said when a refusal carries no checkout link and the server has no tool to
+ * get one: the next call asks the API, whose refusal carries the link.
+ */
+const NO_LINK = 'No checkout link came with this refusal; call the tool again to get one.'
+
+/** "call the `account` tool with view: '…'", or null when the server has no such view. */
+function viewer(tools: RecoveryTools | undefined, view: ViewerView): string | null {
+  return tools?.views?.includes(view)
     ? `call the \`${VIEWER_TOOL}\` tool with view: '${view}'`
-    : `call the \`${VIEWER_TOOL}\` tool`
+    : null
+}
+
+function capitalise(text: string): string {
+  return text.replace(/^c/, 'C')
 }
 
 function recoverClause(
   url: string | null,
   verb: string,
-  view?: 'checkout' | 'account' | 'topup',
+  call: string | null,
   linkLabel = 'Open checkout',
 ): string {
   if (url) {
-    return ` ${namedCheckoutMarkdown(url, linkLabel)} to ${verb} (expires in ${CHECKOUT_SESSION_TTL_MINUTES} minutes), or ${callViewer(view)}.`
+    const link = `${namedCheckoutMarkdown(url, linkLabel)} to ${verb} (expires in ${CHECKOUT_SESSION_TTL_MINUTES} minutes)`
+    return call ? ` ${link}, or ${call}.` : ` ${link}.`
   }
-  return ` ${callViewer(view).replace(/^c/, 'C')}.`
+  return call ? ` ${capitalise(call)}.` : ` ${NO_LINK}`
+}
+
+/** " Call the `account` tool with view: 'account' for usage and recovery.", or nothing. */
+function accountLine(tools: RecoveryTools | undefined): string {
+  const call = viewer(tools, 'account')
+  return call ? ` ${capitalise(call)} for usage and recovery.` : ''
 }
 
 function hasActivePlan(gate: PaywallStructuredContent): boolean {
@@ -251,20 +276,27 @@ function autoRechargeDisabled(gate: PaywallStructuredContent): boolean {
 }
 
 /**
- * Produce the terminal-friendly gate message. Names the `account`
- * viewer (with a `view` hint when the landing screen matters) or
- * `activate_plan` when a specific plan needs activating. Inlines
- * `gate.checkoutUrl` when present so terminal-only MCP hosts (Claude
- * Code, CLI clients) can open a browser directly. States the
- * 15-minute session lifetime inline — the URL is a bearer credential,
- * not a durable link.
+ * Produce the terminal-friendly gate message. Inlines `gate.checkoutUrl`
+ * when present so terminal-only MCP hosts (Claude Code, CLI clients) can
+ * open a browser directly, and states the 15-minute session lifetime
+ * inline: the URL is a bearer credential, not a durable link.
+ *
+ * Names a recovery tool (the `account` viewer with a `view`, or
+ * `activate_plan`) only when `tools` says the server registers it: the
+ * SDK's MCP server passes its tools; a plain `payable.mcp` server, which has
+ * none of them, gets text that names no tool.
  *
  * Kept as a pure string so the adapter layer can concatenate it with
  * an optional narrator prefix without parsing structured copy.
  */
-export function buildGateMessage(state: PaywallState, gate: PaywallStructuredContent): string {
+export function buildGateMessage(
+  state: PaywallState,
+  gate: PaywallStructuredContent,
+  tools?: RecoveryTools,
+): string {
   const url = gate.checkoutUrl && gate.checkoutUrl.length > 0 ? gate.checkoutUrl : null
   const ladder = planLadder(gate)
+  const checkout = viewer(tools, 'checkout')
 
   switch (state.kind) {
     case 'limit_reached': {
@@ -276,8 +308,8 @@ export function buildGateMessage(state: PaywallState, gate: PaywallStructuredCon
             ? `You've used all ${total} ${meterLabel(gate)} for this period.`
             : `You've used all ${meterLabel(gate)} for this period.`
         const switchLine = ladder
-          ? ` Pick a plan to keep going: ${ladder}. ${callViewer('account').replace(/^c/, 'C')} for usage and recovery.`
-          : recoverClause(url, 'keep going', 'checkout')
+          ? ` Pick a plan to keep going: ${ladder}.${accountLine(tools)}`
+          : recoverClause(url, 'keep going', checkout)
         return `${usedLine}${switchLine}`
       }
       const price =
@@ -296,12 +328,14 @@ export function buildGateMessage(state: PaywallState, gate: PaywallStructuredCon
           ? ` Adding credits will not help, because ${planName} does not spend them.`
           : ''
       const switchLine = ladder
-        ? ` Or switch plan: ${ladder}. ${callViewer('account').replace(/^c/, 'C')} for usage and recovery.`
-        : recoverClause(url, 'continue', 'checkout')
+        ? ` Or switch plan: ${ladder}.${accountLine(tools)}`
+        : recoverClause(url, 'continue', checkout)
       return `${usedLine}${nextLine}${antiTrap}${switchLine}`
     }
-    case 'activation_required':
-      return `Your plan needs activation.${recoverClause(url, 'activate', 'checkout')} Or call \`activate_plan\` with a \`planRef\`.`
+    case 'activation_required': {
+      const activate = tools?.activatePlan ? ' Or call `activate_plan` with a `planRef`.' : ''
+      return `Your plan needs activation.${recoverClause(url, 'activate', checkout)}${activate}`
+    }
     case 'topup_required': {
       const balance = gate.creditBalance
       const cost = gate.creditsPerCall
@@ -312,9 +346,12 @@ export function buildGateMessage(state: PaywallState, gate: PaywallStructuredCon
       } else {
         lead = 'Included usage is exhausted.'
       }
-      const topup = recoverClause(url, 'add credits', 'topup', 'Add credits')
+      const topup = recoverClause(url, 'add credits', viewer(tools, 'topup'), 'Add credits')
+      const account = viewer(tools, 'account')
       const auto = autoRechargeDisabled(gate)
-        ? ` Auto-recharge is off — ${callViewer('account')} to turn it on and avoid this next time.`
+        ? account
+          ? ` Auto-recharge is off — ${account} to turn it on and avoid this next time.`
+          : ' Auto-recharge is off — turn it on to avoid this next time.'
         : ''
       // A customer who already holds a plan does not need to be asked whether
       // they want to keep paying, and there is no session behind a plain
@@ -322,20 +359,33 @@ export function buildGateMessage(state: PaywallState, gate: PaywallStructuredCon
       // plan needs to be told that picking one is the way in.
       const switchLine = ladder
         ? ` Or switch plan: ${ladder}.`
-        : hasActivePlan(gate)
+        : hasActivePlan(gate) || !checkout
           ? ''
-          : ` Or ${callViewer('checkout')} to pick a plan.`
+          : ` Or ${checkout} to pick a plan.`
       return `${lead}${topup}${auto}${switchLine}`
     }
     case 'upgrade_required': {
       if (ladder) {
         // The ladder already states the expiry.
-        return `You don't have an active plan for this tool. Pick a plan to use this tool: ${ladder}, or ${callViewer('checkout')}. ${callViewer('account').replace(/^c/, 'C')} for usage and recovery.`
+        const orCheckout = checkout ? `, or ${checkout}` : ''
+        return `You don't have an active plan for this tool. Pick a plan to use this tool: ${ladder}${orCheckout}.${accountLine(tools)}`
       }
-      return `You don't have an active plan for this tool.${recoverClause(url, 'pick a plan', 'checkout')}`
+      return `You don't have an active plan for this tool.${recoverClause(url, 'pick a plan', checkout)}`
     }
-    case 'reactivation_required':
-      return `Your previous plan is no longer active. ${callViewer('account').replace(/^c/, 'C')} to reactivate it, or ${callViewer('checkout')} to pick a new plan.`
+    case 'reactivation_required': {
+      const lead = 'Your previous plan is no longer active.'
+      const account = viewer(tools, 'account')
+      if (account && checkout) {
+        return `${lead} ${capitalise(account)} to reactivate it, or ${checkout} to pick a new plan.`
+      }
+      if (account) {
+        const pick = url
+          ? ` Or ${namedCheckoutMarkdown(url)} to pick a new plan (expires in ${CHECKOUT_SESSION_TTL_MINUTES} minutes).`
+          : ''
+        return `${lead} ${capitalise(account)} to reactivate it.${pick}`
+      }
+      return `${lead}${recoverClause(url, 'pick a new plan', checkout)}`
+    }
   }
 }
 
@@ -354,9 +404,17 @@ export function buildGateMessage(state: PaywallState, gate: PaywallStructuredCon
 export function buildNudgeMessage(
   state: PaywallState,
   limits: LimitResponseWithPlan | null,
+  tools?: RecoveryTools,
 ): string {
   const url = limits?.checkoutUrl && limits.checkoutUrl.length > 0 ? limits.checkoutUrl : null
-  const visitClause = url ? `, or ${namedCheckoutMarkdown(url)}` : ''
+  const visit = url ? namedCheckoutMarkdown(url) : null
+  // " Call the `account` tool with view: '…' <tail>, or [Open checkout](…).",
+  // the link alone when the server has no such view, or nothing.
+  const act = (view: ViewerView, tail: string): string => {
+    const call = viewer(tools, view)
+    if (call) return ` ${capitalise(call)} ${tail}${visit ? `, or ${visit}` : ''}.`
+    return visit ? ` ${visit} ${tail}.` : ''
+  }
   const signals = creditSignals(limits)
   const remaining = signals.remainingCalls
   const kind =
@@ -367,18 +425,21 @@ export function buildNudgeMessage(
   switch (kind) {
     case 'topup_required':
       if (remaining === 0) {
-        return `Heads up — 0 calls left — the next call needs a top-up. ${callViewer('topup').replace(/^c/, 'C')} to add more${visitClause}.`
+        return `Heads up — 0 calls left — the next call needs a top-up.${act('topup', 'to add more')}`
       }
-      return `Heads up — running low on credits. ${callViewer('topup').replace(/^c/, 'C')} to add more${visitClause}.`
+      return `Heads up — running low on credits.${act('topup', 'to add more')}`
     case 'upgrade_required':
     case 'limit_reached':
       if (remaining === 0) {
-        return `Heads up — 0 calls left — the next call needs a top-up. ${callViewer('checkout').replace(/^c/, 'C')} for more headroom${visitClause}.`
+        return `Heads up — 0 calls left — the next call needs a top-up.${act('checkout', 'for more headroom')}`
       }
-      return `Heads up — approaching your plan's limit this period. ${callViewer('checkout').replace(/^c/, 'C')} for more headroom${visitClause}.`
+      return `Heads up — approaching your plan's limit this period.${act('checkout', 'for more headroom')}`
     case 'activation_required':
-      return `Heads up — this plan still needs activation. Call the \`activate_plan\` tool with a \`planRef\`${visitClause}.`
+      if (tools?.activatePlan) {
+        return `Heads up — this plan still needs activation. Call the \`activate_plan\` tool with a \`planRef\`${visit ? `, or ${visit}` : ''}.`
+      }
+      return `Heads up — this plan still needs activation.${visit ? ` ${visit} to activate it.` : ''}`
     case 'reactivation_required':
-      return `Heads up — your plan is no longer active. ${callViewer('account').replace(/^c/, 'C')} to reactivate it${visitClause}.`
+      return `Heads up — your plan is no longer active.${act('account', 'to reactivate it')}`
   }
 }

@@ -32,7 +32,7 @@
           "kind": "payment_required",
           "product": "prd_pw_seq",
           "checkoutUrl": "",
-          "message": "You don't have an active plan for this tool. Call the `account` tool with view: 'checkout'.",
+          "message": "You don't have an active plan for this tool. No checkout link came with this refusal; call the tool again to get one.",
           "reason": "upgrade_required",
           "nextAction": "checkout",
           "remainingCalls": 0

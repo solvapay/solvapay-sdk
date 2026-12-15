@@ -25,6 +25,10 @@
             "perUnitChargeMinor": 2
           }
         ]
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

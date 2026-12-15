@@ -19,6 +19,7 @@ import type {
   LimitResponseWithPlan,
   PaywallGateRecoveryFields,
   PaywallStructuredContent,
+  RecoveryTools,
 } from './types'
 import {
   buildGateMessage,
@@ -140,6 +141,7 @@ function recoveryFields(
 export function buildPaywallGate(
   productRef: string,
   limits: LimitsLike,
+  tools?: RecoveryTools,
 ): PaywallStructuredContent {
   const checkoutUrl = limits.checkoutUrl
 
@@ -186,5 +188,5 @@ export function buildPaywallGate(
           ...recovery,
         }
 
-  return { ...preMessage, message: buildGateMessage(state, preMessage) }
+  return { ...preMessage, message: buildGateMessage(state, preMessage, tools) }
 }

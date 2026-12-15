@@ -147,6 +147,7 @@ export type {
   PaywallArgs,
   PaywallDecision,
   PaywallMetadata,
+  RecoveryTools,
   PaywallReason,
   PaywallStructuredContent,
   PaywallGateRecoveryFields,

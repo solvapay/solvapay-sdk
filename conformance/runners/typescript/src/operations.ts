@@ -204,6 +204,7 @@ export const OPERATIONS: Record<string, Implementation[]> = {
         buildPaywallGate(
           str(args, 'productRef'),
           args.limits as Parameters<typeof buildPaywallGate>[1],
+          args.recoveryTools as Parameters<typeof buildPaywallGate>[2],
         ),
     },
   ],
@@ -240,6 +241,7 @@ OPERATIONS.buildNudgeMessage = [
       buildNudgeMessage(
         { kind: str(args, 'state') } as Parameters<typeof buildNudgeMessage>[0],
         args.limits as Parameters<typeof buildNudgeMessage>[1],
+        args.recoveryTools as Parameters<typeof buildNudgeMessage>[2],
       ),
   },
 ]

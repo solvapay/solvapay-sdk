@@ -22,6 +22,10 @@
           "ref": "prd_x",
           "provider": "acme"
         }
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

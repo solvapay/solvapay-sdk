@@ -59,6 +59,7 @@ function buildServerForRequest(
         productRef,
         resourceUri,
         buildBootstrap: descriptors.buildBootstrapPayload,
+        recoveryTools: descriptors.recoveryTools,
       },
       additionalTools,
     )

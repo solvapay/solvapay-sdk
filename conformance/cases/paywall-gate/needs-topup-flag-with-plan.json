@@ -18,6 +18,10 @@
           "amountMinor": 1000
         },
         "checkoutUrl": "https://checkout.conformance.test/s/2"
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

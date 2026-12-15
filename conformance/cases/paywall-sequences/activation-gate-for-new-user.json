@@ -74,7 +74,7 @@
           "gate": {
             "kind": "activation_required",
             "product": "prd_pw_seq",
-            "message": "Your plan needs activation. [Open checkout](https://checkout.conformance.test/confirm/1) to activate (expires in 15 minutes), or call the `account` tool with view: 'checkout'. Or call `activate_plan` with a `planRef`.",
+            "message": "Your plan needs activation. [Open checkout](https://checkout.conformance.test/confirm/1) to activate (expires in 15 minutes).",
             "checkoutUrl": "https://checkout.conformance.test/confirm/1",
             "confirmationUrl": "https://checkout.conformance.test/confirm/1",
             "productDetails": {

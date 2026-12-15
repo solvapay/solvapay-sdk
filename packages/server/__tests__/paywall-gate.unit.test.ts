@@ -1,8 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { z } from 'zod'
-import { buildPaywallGate } from '../src/paywall-gate'
+import { buildPaywallGate as buildPaywallGateWith } from '../src/paywall-gate'
 import { PaywallStructuredContentSchema } from '../src/types/paywall-schema'
-import type { LimitResponseWithPlan } from '../src/types'
+import type { LimitResponseWithPlan, RecoveryTools } from '../src/types'
+
+// Every recovery tool, as the SDK's MCP server registers them.
+const ALL_TOOLS: RecoveryTools = { views: ['checkout', 'account', 'topup'], activatePlan: true }
+const buildPaywallGate = (product: string, limits: LimitResponseWithPlan) =>
+  buildPaywallGateWith(product, limits, ALL_TOOLS)
 
 describe('buildPaywallGate', () => {
   const baseLimits: LimitResponseWithPlan = {

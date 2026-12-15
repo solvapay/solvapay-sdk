@@ -13,6 +13,10 @@
         "plan": "",
         "paywallReason": "topup_required",
         "checkoutUrl": "https://pay.example.com/customer/checkout?id=chk_1"
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },
