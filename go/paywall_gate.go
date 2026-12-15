@@ -121,7 +121,12 @@ func recoveryFields(limits map[string]any, kind PaywallStateKind, fields jsObjec
 // clients show top-up copy; the message still names the top-up.
 // tools are the recovery tools the MCP server registers; nil names none in
 // the message.
-func BuildPaywallGate(productRef string, limits map[string]any, tools *RecoveryTools) map[string]any {
+// tools is optional: pass at most one RecoveryTools (more panics).
+func BuildPaywallGate(productRef string, limits map[string]any, tools ...RecoveryTools) map[string]any {
+	return buildPaywallGate(productRef, limits, oneRecoveryTools(tools))
+}
+
+func buildPaywallGate(productRef string, limits map[string]any, tools *RecoveryTools) map[string]any {
 	checkoutURL := jsGet(limits, "checkoutUrl")
 	kind := ClassifyPaywallState(limits)
 	activation := jsTruthy(jsGet(limits, "activationRequired")) ||
@@ -151,6 +156,6 @@ func BuildPaywallGate(productRef string, limits map[string]any, tools *RecoveryT
 	gate.set("balance", jsGet(limits, "balance"))
 	gate.set("productDetails", jsGet(limits, "product"))
 	recoveryFields(limits, kind, gate)
-	gate["message"] = BuildGateMessage(kind, gate, tools)
+	gate["message"] = buildGateMessage(kind, gate, tools)
 	return gate
 }

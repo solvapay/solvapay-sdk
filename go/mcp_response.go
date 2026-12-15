@@ -236,7 +236,7 @@ func (r *ToolResponse) unwrap() (*mcp.CallToolResult, error) {
 		}
 		nudgeText = r.options.Nudge.Message
 		if nudgeText == "" {
-			nudgeText = BuildNudgeMessage(fallback, r.limits, r.tools)
+			nudgeText = buildNudgeMessage(fallback, r.limits, r.tools)
 		}
 		if primary != "" {
 			primary = primary + "\n\n" + nudgeText

@@ -206,6 +206,18 @@ type RecoveryTools struct {
 	ActivatePlan bool
 }
 
+// oneRecoveryTools is the optional RecoveryTools argument: nil when none is
+// passed. More than one is a caller bug, so it panics.
+func oneRecoveryTools(tools []RecoveryTools) *RecoveryTools {
+	switch len(tools) {
+	case 0:
+		return nil
+	case 1:
+		return &tools[0]
+	}
+	panic("solvapay: pass at most one RecoveryTools")
+}
+
 // noLink is said when a refusal carries no checkout link and the server has
 // no tool to get one: the next call asks the API, whose refusal carries it.
 const noLink = "No checkout link came with this refusal; call the tool again to get one."
@@ -266,7 +278,13 @@ func autoRechargeDisabled(gate map[string]any) bool {
 // BuildGateMessage is the gate message. It inlines the checkout link and
 // names a recovery tool (the `account` viewer with a view, or `activate_plan`)
 // only when tools says the server registers it; nil tools names none.
-func BuildGateMessage(kind PaywallStateKind, gate map[string]any, tools *RecoveryTools) string {
+//
+// tools is optional: pass at most one RecoveryTools (more panics).
+func BuildGateMessage(kind PaywallStateKind, gate map[string]any, tools ...RecoveryTools) string {
+	return buildGateMessage(kind, gate, oneRecoveryTools(tools))
+}
+
+func buildGateMessage(kind PaywallStateKind, gate map[string]any, tools *RecoveryTools) string {
 	url, _ := jsNonEmptyString(jsGet(gate, "checkoutUrl"))
 	ladder, hasLadder := planLadder(gate)
 	checkout := viewer(tools, "checkout")
@@ -380,7 +398,13 @@ func BuildGateMessage(kind PaywallStateKind, gate map[string]any, tools *Recover
 // BuildNudgeMessage is the softer message appended to a successful call that
 // is near a limit. limits may be nil. It names a recovery tool only when tools
 // has it; nil tools names none.
-func BuildNudgeMessage(kind PaywallStateKind, limits map[string]any, tools *RecoveryTools) string {
+//
+// tools is optional: pass at most one RecoveryTools (more panics).
+func BuildNudgeMessage(kind PaywallStateKind, limits map[string]any, tools ...RecoveryTools) string {
+	return buildNudgeMessage(kind, limits, oneRecoveryTools(tools))
+}
+
+func buildNudgeMessage(kind PaywallStateKind, limits map[string]any, tools *RecoveryTools) string {
 	visit := ""
 	if url, ok := jsNonEmptyString(jsGet(limits, "checkoutUrl")); ok {
 		visit = paywallCheckoutMarkdown(url, "Open checkout")

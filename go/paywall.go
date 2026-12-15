@@ -746,7 +746,7 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 			CustomerRef: backendRef,
 			RequestID:   requestID,
 			Limits:      limits,
-			Gate:        BuildPaywallGate(product, gateLimits, params.RecoveryTools),
+			Gate:        buildPaywallGate(product, gateLimits, params.RecoveryTools),
 		}, nil
 	}
 	decision := Decision{Outcome: OutcomeAllow, CustomerRef: backendRef, RequestID: requestID, Limits: limits}

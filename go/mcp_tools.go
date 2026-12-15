@@ -51,7 +51,13 @@ type PaidTool struct {
 
 // FreeToolDescriptionSuffix is what a free tool's description ends with.
 // It names the `account` tool only when tools has its account view.
-func FreeToolDescriptionSuffix(limit FreeLimit, sharedWith []string, tools *RecoveryTools) string {
+//
+// tools is optional: pass at most one RecoveryTools (more panics).
+func FreeToolDescriptionSuffix(limit FreeLimit, sharedWith []string, tools ...RecoveryTools) string {
+	return freeToolDescriptionSuffix(limit, sharedWith, oneRecoveryTools(tools))
+}
+
+func freeToolDescriptionSuffix(limit FreeLimit, sharedWith []string, tools *RecoveryTools) string {
 	window := "lifetime"
 	if limit.Scope != "lifetime" {
 		window = fmt.Sprintf("%d days", limit.WindowDays)
@@ -103,7 +109,7 @@ func (s *MCPServer) RegisterFree(name string, limit FreeLimit, tool PaidTool) er
 		sharedWith = append(sharedWith, meter.tools...)
 	}
 	s.mu.Unlock()
-	if err := s.registerPaid(name, tool, &normalised, withHint(tool.Description, FreeToolDescriptionSuffix(normalised, sharedWith, s.recoveryTools()))); err != nil {
+	if err := s.registerPaid(name, tool, &normalised, withHint(tool.Description, freeToolDescriptionSuffix(normalised, sharedWith, s.recoveryTools()))); err != nil {
 		return err
 	}
 	s.mu.Lock()
