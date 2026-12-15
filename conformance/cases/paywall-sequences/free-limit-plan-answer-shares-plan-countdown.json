@@ -2,7 +2,7 @@
   "$schema": "../../case.schema.json",
   "suite": "paywall-sequences",
   "case": "free-limit-plan-answer-shares-plan-countdown",
-  "description": "When the plan answers a free-limited check (its meter is not the free one), the units left are cached once, under the plan's meter, and the free-limited tool and a paid tool on that meter count the same number down. A plan answer with one unit left gates the next call on either tool from the cache, and the call after that asks the API again.",
+  "description": "When the plan answers a free-limited check (its meter is not the free one), the units left are cached once, under the plan's meter, and the free-limited tool and a paid tool on that meter count the same number down. A plan answer with one unit left gates the next call on either tool on the SDK's own count (the refusal asks the API again for its link), and the call after that asks the API again.",
   "setup": {
     "productRef": "prd_sequences"
   },
@@ -147,6 +147,20 @@
       "api": [
         {
           "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": false,
+            "remaining": 0,
+            "planRef": "pln_pro",
+            "meterName": "requests",
+            "used": 4,
+            "limit": 4,
+            "paywallReason": "limit_reached",
+            "checkoutUrl": "https://checkout.conformance.test/s/pro"
+          }
+        },
+        {
+          "method": "POST",
           "path": "/v1/sdk/usages",
           "body": {
             "reference": "usage_1",
@@ -161,16 +175,34 @@
           "gate": {
             "kind": "payment_required",
             "product": "prd_sequences",
-            "checkoutUrl": "",
-            "message": "You've reached the included usage for this period. Call the `account` tool with view: 'checkout'.",
+            "checkoutUrl": "https://checkout.conformance.test/s/pro",
+            "message": "You've used 4 of 4 included requests this period. [Open checkout](https://checkout.conformance.test/s/pro) to continue (expires in 15 minutes), or call the `account` tool with view: 'checkout'.",
             "planRef": "pln_pro",
             "meterName": "requests",
+            "included": {
+              "total": 4,
+              "used": 4,
+              "remaining": 0
+            },
             "reason": "limit_reached",
             "nextAction": "checkout",
-            "remainingCalls": 0
+            "remainingCalls": 0,
+            "links": {
+              "checkout": "https://checkout.conformance.test/s/pro"
+            }
           }
         },
         "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ29",
+              "productRef": "prd_sequences",
+              "meterName": "requests",
+              "includeCheckoutSession": true
+            }
+          },
           {
             "method": "POST",
             "path": "/v1/sdk/usages",

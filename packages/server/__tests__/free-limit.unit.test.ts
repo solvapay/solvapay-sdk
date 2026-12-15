@@ -257,7 +257,8 @@ describe('freeLimit — decide + trackUsage', () => {
 
       expect(a.outcome).toBe('allow')
       expect(b.outcome).toBe('gate')
-      expect(api.checkLimits).toHaveBeenCalledTimes(1)
+      // B's refusal asks the API for a link; it still allows, so B stays refused.
+      expect(api.checkLimits).toHaveBeenCalledTimes(2)
     })
 
     it('shares one countdown with a paid tool on the same plan meter', async () => {
@@ -315,5 +316,57 @@ describe('freeLimit — decide + trackUsage', () => {
       await solvaPay.paywall.decide(who, freeCall)
       expect(checkLimits).toHaveBeenCalledTimes(3)
     })
+  })
+})
+
+describe('the refusal right after the last free call', () => {
+  // As the spike's merchant server saw it: one free lookup, then a refusal
+  // from the SDK's own count. The API's allowing answer has no link.
+  const ONE_FREE = { meter: 'free-lookups', cap: 1, scope: 'lifetime' as const }
+  const allowed = {
+    withinLimits: true,
+    remaining: 1,
+    used: 0,
+    limit: 1,
+    meterName: 'free-lookups',
+  } as LimitResponseWithPlan
+  const refused = {
+    withinLimits: false,
+    remaining: 0,
+    used: 1,
+    limit: 1,
+    meterName: 'free-lookups',
+    paywallReason: 'limit_reached',
+    checkoutUrl: 'https://checkout.example.test/s/free',
+    plans: [
+      {
+        reference: 'pln_PRO',
+        name: 'Pro',
+        type: 'recurring',
+        price: 900,
+        currency: 'USD',
+        requiresPayment: true,
+        checkoutUrl: 'https://checkout.example.test/s/free?plan=pln_PRO',
+      },
+    ],
+  } as unknown as LimitResponseWithPlan
+
+  it('carries the API’s checkout link and usage', async () => {
+    const checkLimits = vi.fn().mockResolvedValueOnce(allowed).mockResolvedValueOnce(refused)
+    const solvaPay = createSolvaPay({ apiClient: client({ checkLimits }), limitsCacheTTL: 60_000 })
+    const who = { auth: { customer_ref: 'cus_free' } }
+    const call = { product: 'prd_api', freeLimit: ONE_FREE }
+
+    expect((await solvaPay.paywall.decide(who, call)).outcome).toBe('allow')
+    const second = await solvaPay.paywall.decide(who, call)
+
+    expect(second.outcome).toBe('gate')
+    if (second.outcome !== 'gate') return
+    expect(second.gate.checkoutUrl).toBe('https://checkout.example.test/s/free')
+    expect(second.gate.included).toEqual({ total: 1, used: 1, remaining: 0 })
+    expect(second.gate.message).toContain('https://checkout.example.test/s/free')
+    expect(checkLimits).toHaveBeenLastCalledWith(
+      expect.objectContaining({ includeCheckoutSession: true, freeAllowance: ONE_FREE }),
+    )
   })
 })

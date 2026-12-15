@@ -2,7 +2,7 @@
   "$schema": "../../case.schema.json",
   "suite": "paywall-sequences",
   "case": "last-unit-blocks-once-from-cache",
-  "description": "With one unit left, the call that uses it is allowed, the next is gated from the cache without asking the API, and the one after that asks the API again.",
+  "description": "With one unit left, the call that uses it is allowed. The next is refused on the SDK's own count; the API's answer it counted down from allowed the call and carries no link, so the refusal asks the API again and is built from the API's refusal, with its checkout link and usage. The one after that asks the API again.",
   "setup": {
     "productRef": "prd_sequences"
   },
@@ -21,8 +21,7 @@
             "withinLimits": true,
             "remaining": 1,
             "plan": "Pro",
-            "meterName": "requests",
-            "checkoutUrl": "https://checkout.conformance.test/s/1"
+            "meterName": "requests"
           }
         }
       ],
@@ -54,6 +53,20 @@
       "api": [
         {
           "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": false,
+            "remaining": 0,
+            "plan": "Pro",
+            "meterName": "requests",
+            "used": 10,
+            "limit": 10,
+            "paywallReason": "limit_reached",
+            "checkoutUrl": "https://checkout.conformance.test/s/2"
+          }
+        },
+        {
+          "method": "POST",
           "path": "/v1/sdk/usages",
           "body": {
             "reference": "usage_1",
@@ -68,19 +81,34 @@
           "gate": {
             "kind": "payment_required",
             "product": "prd_sequences",
-            "checkoutUrl": "https://checkout.conformance.test/s/1",
-            "message": "You've reached the included usage for this period. [Open checkout](https://checkout.conformance.test/s/1) to continue (expires in 15 minutes), or call the `account` tool with view: 'checkout'.",
+            "checkoutUrl": "https://checkout.conformance.test/s/2",
+            "message": "You've used 10 of 10 included requests this period. [Open checkout](https://checkout.conformance.test/s/2) to continue (expires in 15 minutes), or call the `account` tool with view: 'checkout'.",
             "planRef": "Pro",
             "meterName": "requests",
+            "included": {
+              "total": 10,
+              "used": 10,
+              "remaining": 0
+            },
             "reason": "limit_reached",
             "nextAction": "checkout",
             "remainingCalls": 0,
             "links": {
-              "checkout": "https://checkout.conformance.test/s/1"
+              "checkout": "https://checkout.conformance.test/s/2"
             }
           }
         },
         "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ02",
+              "productRef": "prd_sequences",
+              "meterName": "requests",
+              "includeCheckoutSession": true
+            }
+          },
           {
             "method": "POST",
             "path": "/v1/sdk/usages",
@@ -116,8 +144,7 @@
             "withinLimits": true,
             "remaining": 5,
             "plan": "Pro",
-            "meterName": "requests",
-            "checkoutUrl": "https://checkout.conformance.test/s/1"
+            "meterName": "requests"
           }
         }
       ],

@@ -1024,15 +1024,16 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       await protectedHandler({ auth: { customer_ref: 'cus_last_unit_user' } })
       expect(checkLimitsSpy).toHaveBeenCalledTimes(1)
 
-      // Call 2: no API call; request is denied from cached zero-remaining state
+      // Call 2: denied from the cached zero-remaining state; the refusal asks
+      // the API for its link, and stays a refusal when the API still allows
       await expect(
         protectedHandler({ auth: { customer_ref: 'cus_last_unit_user' } }),
       ).rejects.toBeInstanceOf(PaywallError)
-      expect(checkLimitsSpy).toHaveBeenCalledTimes(1)
+      expect(checkLimitsSpy).toHaveBeenCalledTimes(2)
 
       // Call 3: cached zero entry was consumed; next request re-checks limits via API
       await protectedHandler({ auth: { customer_ref: 'cus_last_unit_user' } })
-      expect(checkLimitsSpy).toHaveBeenCalledTimes(2)
+      expect(checkLimitsSpy).toHaveBeenCalledTimes(3)
     })
 
     it('should expire cache after TTL', async () => {
@@ -1104,7 +1105,8 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       await expect(second).resolves.toEqual({ success: true })
       await expect(third).resolves.toEqual({ success: true })
       await expect(fourth).rejects.toBeInstanceOf(PaywallError)
-      expect(checkLimitsSpy).toHaveBeenCalledTimes(1)
+      // One shared check, and one more for the fourth caller's refusal.
+      expect(checkLimitsSpy).toHaveBeenCalledTimes(2)
       expect(handler).toHaveBeenCalledTimes(3)
     })
 
