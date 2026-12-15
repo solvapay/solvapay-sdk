@@ -197,11 +197,31 @@ func planLadder(gate map[string]any) (string, bool) {
 
 const viewerTool = "account"
 
-func callViewer(view string) string {
-	if view != "" {
-		return fmt.Sprintf("call the `%s` tool with view: '%s'", viewerTool, view)
+// RecoveryTools are the SolvaPay recovery tools an MCP server registers:
+// Views are the `account` tool's views it accepts (checkout, account, topup),
+// ActivatePlan is whether it registers `activate_plan`. Refusal and nudge text
+// names a tool only when it is here; nil names none.
+type RecoveryTools struct {
+	Views        []string
+	ActivatePlan bool
+}
+
+// noLink is said when a refusal carries no checkout link and the server has
+// no tool to get one: the next call asks the API, whose refusal carries it.
+const noLink = "No checkout link came with this refusal; call the tool again to get one."
+
+// viewer is "call the `account` tool with view: '…'", or "" when the server
+// has no such view.
+func viewer(tools *RecoveryTools, view string) string {
+	if tools == nil {
+		return ""
 	}
-	return fmt.Sprintf("call the `%s` tool", viewerTool)
+	for _, v := range tools.Views {
+		if v == view {
+			return fmt.Sprintf("call the `%s` tool with view: '%s'", viewerTool, view)
+		}
+	}
+	return ""
 }
 
 func capital(text string) string {
@@ -211,12 +231,27 @@ func capital(text string) string {
 	return text
 }
 
-func recoverClause(url, verb, view, label string) string {
+func recoverClause(url, verb, call, label string) string {
 	if url != "" {
-		return fmt.Sprintf(" %s to %s (expires in %d minutes), or %s.",
-			paywallCheckoutMarkdown(url, label), verb, CheckoutSessionTTLMinutes, callViewer(view))
+		link := fmt.Sprintf("%s to %s (expires in %d minutes)", paywallCheckoutMarkdown(url, label), verb, CheckoutSessionTTLMinutes)
+		if call != "" {
+			return " " + link + ", or " + call + "."
+		}
+		return " " + link + "."
 	}
-	return " " + capital(callViewer(view)) + "."
+	if call != "" {
+		return " " + capital(call) + "."
+	}
+	return " " + noLink
+}
+
+// accountLine is " Call the `account` tool with view: 'account' for usage and
+// recovery.", or "".
+func accountLine(tools *RecoveryTools) string {
+	if call := viewer(tools, "account"); call != "" {
+		return " " + capital(call) + " for usage and recovery."
+	}
+	return ""
 }
 
 func hasActivePlan(gate map[string]any) bool {
@@ -228,11 +263,13 @@ func autoRechargeDisabled(gate map[string]any) bool {
 	return jsGet(jsGet(gate, "autoRecharge"), "enabled") == false
 }
 
-// BuildGateMessage is the gate message: it names one recovery tool and inlines
-// the checkout link.
-func BuildGateMessage(kind PaywallStateKind, gate map[string]any) string {
+// BuildGateMessage is the gate message. It inlines the checkout link and
+// names a recovery tool (the `account` viewer with a view, or `activate_plan`)
+// only when tools says the server registers it; nil tools names none.
+func BuildGateMessage(kind PaywallStateKind, gate map[string]any, tools *RecoveryTools) string {
 	url, _ := jsNonEmptyString(jsGet(gate, "checkoutUrl"))
 	ladder, hasLadder := planLadder(gate)
+	checkout := viewer(tools, "checkout")
 
 	switch kind {
 	case StateLimitReached:
@@ -243,9 +280,9 @@ func BuildGateMessage(kind PaywallStateKind, gate map[string]any) string {
 			if total != jsUndefined {
 				usedLine = fmt.Sprintf("You've used all %s %s for this period.", jsString(total), meterLabel(gate))
 			}
-			switchLine := recoverClause(url, "keep going", "checkout", "Open checkout")
+			switchLine := recoverClause(url, "keep going", checkout, "Open checkout")
 			if hasLadder {
-				switchLine = fmt.Sprintf(" Pick a plan to keep going: %s. %s for usage and recovery.", ladder, capital(callViewer("account")))
+				switchLine = fmt.Sprintf(" Pick a plan to keep going: %s.%s", ladder, accountLine(tools))
 			}
 			return usedLine + switchLine
 		}
@@ -272,15 +309,18 @@ func BuildGateMessage(kind PaywallStateKind, gate map[string]any) string {
 				antiTrap = fmt.Sprintf(" Adding credits will not help, because %s does not spend them.", planName)
 			}
 		}
-		switchLine := recoverClause(url, "continue", "checkout", "Open checkout")
+		switchLine := recoverClause(url, "continue", checkout, "Open checkout")
 		if hasLadder {
-			switchLine = fmt.Sprintf(" Or switch plan: %s. %s for usage and recovery.", ladder, capital(callViewer("account")))
+			switchLine = fmt.Sprintf(" Or switch plan: %s.%s", ladder, accountLine(tools))
 		}
 		return usedLine + nextLine + antiTrap + switchLine
 
 	case StateActivationRequired:
-		return fmt.Sprintf("Your plan needs activation.%s Or call `activate_plan` with a `planRef`.",
-			recoverClause(url, "activate", "checkout", "Open checkout"))
+		activate := ""
+		if tools != nil && tools.ActivatePlan {
+			activate = " Or call `activate_plan` with a `planRef`."
+		}
+		return "Your plan needs activation." + recoverClause(url, "activate", checkout, "Open checkout") + activate
 
 	case StateTopupRequired:
 		balance := jsGet(gate, "creditBalance")
@@ -291,39 +331,74 @@ func BuildGateMessage(kind PaywallStateKind, gate map[string]any) string {
 			lead = fmt.Sprintf("Out of credits for this call. Balance %s; this call costs %s — %s short.",
 				formatCreditsWithMoney(balance, gate), formatCreditsWithMoney(cost, gate), formatCredits(shortfall))
 		}
-		topup := recoverClause(url, "add credits", "topup", "Add credits")
+		topup := recoverClause(url, "add credits", viewer(tools, "topup"), "Add credits")
 		auto := ""
 		if autoRechargeDisabled(gate) {
-			auto = fmt.Sprintf(" Auto-recharge is off — %s to turn it on and avoid this next time.", callViewer("account"))
+			if account := viewer(tools, "account"); account != "" {
+				auto = fmt.Sprintf(" Auto-recharge is off — %s to turn it on and avoid this next time.", account)
+			} else {
+				auto = " Auto-recharge is off — turn it on to avoid this next time."
+			}
 		}
 		switchLine := ""
 		switch {
 		case hasLadder:
 			switchLine = fmt.Sprintf(" Or switch plan: %s.", ladder)
-		case hasActivePlan(gate):
+		case hasActivePlan(gate), checkout == "":
 		default:
-			switchLine = fmt.Sprintf(" Or %s to pick a plan.", callViewer("checkout"))
+			switchLine = fmt.Sprintf(" Or %s to pick a plan.", checkout)
 		}
 		return lead + topup + auto + switchLine
 
 	case StateUpgradeRequired:
 		if hasLadder {
-			return fmt.Sprintf("You don't have an active plan for this tool. Pick a plan to use this tool: %s, or %s. %s for usage and recovery.",
-				ladder, callViewer("checkout"), capital(callViewer("account")))
+			orCheckout := ""
+			if checkout != "" {
+				orCheckout = ", or " + checkout
+			}
+			return fmt.Sprintf("You don't have an active plan for this tool. Pick a plan to use this tool: %s%s.%s",
+				ladder, orCheckout, accountLine(tools))
 		}
-		return "You don't have an active plan for this tool." + recoverClause(url, "pick a plan", "checkout", "Open checkout")
+		return "You don't have an active plan for this tool." + recoverClause(url, "pick a plan", checkout, "Open checkout")
 	}
 
-	return fmt.Sprintf("Your previous plan is no longer active. %s to reactivate it, or %s to pick a new plan.",
-		capital(callViewer("account")), callViewer("checkout"))
+	lead := "Your previous plan is no longer active."
+	account := viewer(tools, "account")
+	if account != "" && checkout != "" {
+		return fmt.Sprintf("%s %s to reactivate it, or %s to pick a new plan.", lead, capital(account), checkout)
+	}
+	if account != "" {
+		pick := ""
+		if url != "" {
+			pick = fmt.Sprintf(" Or %s to pick a new plan (expires in %d minutes).", paywallCheckoutMarkdown(url, "Open checkout"), CheckoutSessionTTLMinutes)
+		}
+		return fmt.Sprintf("%s %s to reactivate it.%s", lead, capital(account), pick)
+	}
+	return lead + recoverClause(url, "pick a new plan", checkout, "Open checkout")
 }
 
 // BuildNudgeMessage is the softer message appended to a successful call that
-// is near a limit. limits may be nil.
-func BuildNudgeMessage(kind PaywallStateKind, limits map[string]any) string {
+// is near a limit. limits may be nil. It names a recovery tool only when tools
+// has it; nil tools names none.
+func BuildNudgeMessage(kind PaywallStateKind, limits map[string]any, tools *RecoveryTools) string {
 	visit := ""
 	if url, ok := jsNonEmptyString(jsGet(limits, "checkoutUrl")); ok {
-		visit = ", or " + paywallCheckoutMarkdown(url, "Open checkout")
+		visit = paywallCheckoutMarkdown(url, "Open checkout")
+	}
+	// " Call the `account` tool with view: '…' <tail>, or [Open checkout](…).",
+	// the link alone when the server has no such view, or "".
+	act := func(view, tail string) string {
+		if call := viewer(tools, view); call != "" {
+			orVisit := ""
+			if visit != "" {
+				orVisit = ", or " + visit
+			}
+			return " " + capital(call) + " " + tail + orVisit + "."
+		}
+		if visit != "" {
+			return " " + visit + " " + tail + "."
+		}
+		return ""
 	}
 	signals := readCreditSignals(limits)
 	remaining := signals.remainingCalls
@@ -338,16 +413,26 @@ func BuildNudgeMessage(kind PaywallStateKind, limits map[string]any) string {
 	switch kind {
 	case StateTopupRequired:
 		if outOfCalls {
-			return fmt.Sprintf("Heads up — 0 calls left — the next call needs a top-up. %s to add more%s.", capital(callViewer("topup")), visit)
+			return "Heads up — 0 calls left — the next call needs a top-up." + act("topup", "to add more")
 		}
-		return fmt.Sprintf("Heads up — running low on credits. %s to add more%s.", capital(callViewer("topup")), visit)
+		return "Heads up — running low on credits." + act("topup", "to add more")
 	case StateUpgradeRequired, StateLimitReached:
 		if outOfCalls {
-			return fmt.Sprintf("Heads up — 0 calls left — the next call needs a top-up. %s for more headroom%s.", capital(callViewer("checkout")), visit)
+			return "Heads up — 0 calls left — the next call needs a top-up." + act("checkout", "for more headroom")
 		}
-		return fmt.Sprintf("Heads up — approaching your plan's limit this period. %s for more headroom%s.", capital(callViewer("checkout")), visit)
+		return "Heads up — approaching your plan's limit this period." + act("checkout", "for more headroom")
 	case StateActivationRequired:
-		return fmt.Sprintf("Heads up — this plan still needs activation. Call the `activate_plan` tool with a `planRef`%s.", visit)
+		if tools != nil && tools.ActivatePlan {
+			orVisit := ""
+			if visit != "" {
+				orVisit = ", or " + visit
+			}
+			return "Heads up — this plan still needs activation. Call the `activate_plan` tool with a `planRef`" + orVisit + "."
+		}
+		if visit != "" {
+			return "Heads up — this plan still needs activation. " + visit + " to activate it."
+		}
+		return "Heads up — this plan still needs activation."
 	}
-	return fmt.Sprintf("Heads up — your plan is no longer active. %s to reactivate it%s.", capital(callViewer("account")), visit)
+	return "Heads up — your plan is no longer active." + act("account", "to reactivate it")
 }

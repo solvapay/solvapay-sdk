@@ -23,12 +23,33 @@ import (
 
 func init() {
 	register("buildPaywallGate", func(t *testing.T, args map[string]any, _ *time.Time) (any, error) {
-		return solvapay.BuildPaywallGate(args["productRef"].(string), paywallObject(t, args["limits"])), nil
+		return solvapay.BuildPaywallGate(args["productRef"].(string), paywallObject(t, args["limits"]), recoveryTools(t, args["recoveryTools"])), nil
 	})
 	register("buildNudgeMessage", func(t *testing.T, args map[string]any, _ *time.Time) (any, error) {
-		return solvapay.BuildNudgeMessage(solvapay.PaywallStateKind(args["state"].(string)), paywallObject(t, args["limits"])), nil
+		return solvapay.BuildNudgeMessage(solvapay.PaywallStateKind(args["state"].(string)), paywallObject(t, args["limits"]), recoveryTools(t, args["recoveryTools"])), nil
 	})
 	scenarioRunners = append(scenarioRunners, runPaywallScenario)
+}
+
+// recoveryTools reads a case's recoveryTools input ({views, activatePlan});
+// absent is nil, a server with none of the tools.
+func recoveryTools(t *testing.T, value any) *solvapay.RecoveryTools {
+	t.Helper()
+	if value == nil {
+		return nil
+	}
+	in, ok := value.(map[string]any)
+	if !ok {
+		t.Fatalf("recoveryTools: want an object, got %T", value)
+	}
+	tools := &solvapay.RecoveryTools{}
+	if views, ok := in["views"].([]any); ok {
+		for _, view := range views {
+			tools.Views = append(tools.Views, view.(string))
+		}
+	}
+	tools.ActivatePlan = in["activatePlan"] == true
+	return tools
 }
 
 // paywallPlain turns case JSON (json.Number) into what encoding/json decodes
@@ -299,7 +320,7 @@ func paywallStep(t *testing.T, paywall *solvapay.Paywall, stub *paywallAPI, prod
 				return nil, &solvapay.Error{Code: "handler_failed", Message: "the handler failed"}
 			case "gate":
 				// The handler gates the call itself.
-				return nil, solvapay.NewPaywallError(solvapay.BuildPaywallGate(product, map[string]any{"withinLimits": false, "remaining": float64(0)}))
+				return nil, solvapay.NewPaywallError(solvapay.BuildPaywallGate(product, map[string]any{"withinLimits": false, "remaining": float64(0)}, nil))
 			}
 			return map[string]any{"ok": true}, nil
 		})

@@ -90,10 +90,11 @@ type ResponseContext struct {
 	Product  ProductInfo
 
 	limits  map[string]any
+	tools   *RecoveryTools
 	emitted []mcp.Content
 }
 
-func newResponseContext(client *Client, customerRef string, limits map[string]any, product string, freeLimit *FreeLimit) *ResponseContext {
+func newResponseContext(client *Client, customerRef string, limits map[string]any, product string, freeLimit *FreeLimit, tools *RecoveryTools) *ResponseContext {
 	var plan map[string]any
 	if ref, ok := jsNonEmptyString(jsGet(limits, "planRef")); ok {
 		plan = map[string]any{"reference": ref}
@@ -115,6 +116,7 @@ func newResponseContext(client *Client, customerRef string, limits map[string]an
 		Customer: customerSnapshot(customerRef, limits, plan, refresh),
 		Product:  ProductInfo{Reference: product, Name: product},
 		limits:   limits,
+		tools:    tools,
 	}
 }
 
@@ -136,12 +138,13 @@ type ToolResponse struct {
 	options RespondOptions
 	emitted []mcp.Content
 	limits  map[string]any
+	tools   *RecoveryTools
 }
 
 // Respond is the tool's answer: data (anything that marshals to JSON) as
 // text and, when it is an object, as structured content.
 func (rc *ResponseContext) Respond(data any, options RespondOptions) *ToolResponse {
-	return &ToolResponse{data: data, options: options, emitted: append([]mcp.Content{}, rc.emitted...), limits: rc.limits}
+	return &ToolResponse{data: data, options: options, emitted: append([]mcp.Content{}, rc.emitted...), limits: rc.limits, tools: rc.tools}
 }
 
 // Gate stops the call and shows a paywall instead: return the error it gives.
@@ -233,7 +236,7 @@ func (r *ToolResponse) unwrap() (*mcp.CallToolResult, error) {
 		}
 		nudgeText = r.options.Nudge.Message
 		if nudgeText == "" {
-			nudgeText = BuildNudgeMessage(fallback, r.limits)
+			nudgeText = BuildNudgeMessage(fallback, r.limits, r.tools)
 		}
 		if primary != "" {
 			primary = primary + "\n\n" + nudgeText

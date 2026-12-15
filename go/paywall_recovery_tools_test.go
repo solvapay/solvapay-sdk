@@ -1,0 +1,40 @@
+package solvapay
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// A merchant's own MCP server registers none of the SolvaPay recovery tools:
+// with nil tools the text names none and keeps the checkout link.
+func TestGateTextWithoutRecoveryTools(t *testing.T) {
+	namesATool := regexp.MustCompile("`account`|activate_plan|view:")
+	url := "https://example.test/checkout"
+	kinds := []PaywallStateKind{StateLimitReached, StateActivationRequired, StateTopupRequired, StateUpgradeRequired, StateReactivationRequired}
+	for _, kind := range kinds {
+		withLink := BuildGateMessage(kind, map[string]any{"checkoutUrl": url}, nil)
+		if namesATool.MatchString(withLink) || !strings.Contains(withLink, "("+url+")") {
+			t.Errorf("%s with a link: %q", kind, withLink)
+		}
+		noLinkText := BuildGateMessage(kind, map[string]any{}, nil)
+		if namesATool.MatchString(noLinkText) || !strings.Contains(noLinkText, "call the tool again to get one") {
+			t.Errorf("%s without a link: %q", kind, noLinkText)
+		}
+	}
+	if got := BuildNudgeMessage(StateActivationRequired, nil, nil); got != "Heads up — this plan still needs activation." {
+		t.Errorf("activation nudge: %q", got)
+	}
+	if got := FreeToolDescriptionSuffix(FreeLimit{Cap: 3, Scope: "lifetime"}, nil, nil); strings.Contains(got, "account") {
+		t.Errorf("free tool description: %q", got)
+	}
+}
+
+// A server with only the account view names only that view.
+func TestGateTextNamesOnlyRegisteredViews(t *testing.T) {
+	got := BuildGateMessage(StateReactivationRequired, map[string]any{"checkoutUrl": "https://example.test/c"}, &RecoveryTools{Views: []string{"account"}})
+	want := "Your previous plan is no longer active. Call the `account` tool with view: 'account' to reactivate it. Or [Open checkout](https://example.test/c) to pick a new plan (expires in 15 minutes)."
+	if got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}

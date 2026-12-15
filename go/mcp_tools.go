@@ -49,12 +49,17 @@ type PaidTool struct {
 }
 
 // FreeToolDescriptionSuffix is what a free tool's description ends with.
-func FreeToolDescriptionSuffix(limit FreeLimit, sharedWith []string) string {
+// It names the `account` tool only when tools has its account view.
+func FreeToolDescriptionSuffix(limit FreeLimit, sharedWith []string, tools *RecoveryTools) string {
 	window := "lifetime"
 	if limit.Scope != "lifetime" {
 		window = fmt.Sprintf("%d days", limit.WindowDays)
 	}
-	base := fmt.Sprintf("Free tool — %d calls per %s, then a plan is required. Call `account` for remaining usage.", limit.Cap, window)
+	usage := ""
+	if viewer(tools, "account") != "" {
+		usage = " Call `account` for remaining usage."
+	}
+	base := fmt.Sprintf("Free tool — %d calls per %s, then a plan is required.%s", limit.Cap, window, usage)
 	if len(sharedWith) == 0 {
 		return base
 	}
@@ -97,7 +102,7 @@ func (s *MCPServer) RegisterFree(name string, limit FreeLimit, tool PaidTool) er
 		sharedWith = append(sharedWith, meter.tools...)
 	}
 	s.mu.Unlock()
-	if err := s.registerPaid(name, tool, &normalised, withHint(tool.Description, FreeToolDescriptionSuffix(normalised, sharedWith))); err != nil {
+	if err := s.registerPaid(name, tool, &normalised, withHint(tool.Description, FreeToolDescriptionSuffix(normalised, sharedWith, s.recoveryTools()))); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -108,6 +113,18 @@ func (s *MCPServer) RegisterFree(name string, limit FreeLimit, tool PaidTool) er
 	}
 	s.mu.Unlock()
 	return nil
+}
+
+// recoveryTools are the recovery tools this server registers: the account
+// tool's enabled views and activate_plan.
+func (s *MCPServer) recoveryTools() *RecoveryTools {
+	views := []string{}
+	for _, view := range AdvertisedViews {
+		if containsString(s.views, view) {
+			views = append(views, view)
+		}
+	}
+	return &RecoveryTools{Views: views, ActivatePlan: true}
 }
 
 func (s *MCPServer) registerPaid(name string, tool PaidTool, freeLimit *FreeLimit, description string) error {
@@ -142,14 +159,14 @@ func (s *MCPServer) registerPaid(name string, tool PaidTool, freeLimit *FreeLimi
 				}
 				return errorResult(name + " needs a signed-in customer: connect to this server with OAuth first."), nil
 			}
-			decision, err := s.paywall.Decide(ctx, DecideParams{CustomerRef: customerRef, Product: product, FreeLimit: freeLimit, ToolName: name})
+			decision, err := s.paywall.Decide(ctx, DecideParams{CustomerRef: customerRef, Product: product, FreeLimit: freeLimit, ToolName: name, RecoveryTools: s.recoveryTools()})
 			if err != nil {
 				return errorResult(errorMessage(err)), nil
 			}
 			if decision.Gate != nil {
 				return gateResult(decision.Gate), nil
 			}
-			rc := newResponseContext(s.client, decision.CustomerRef, decision.Limits, product, freeLimit)
+			rc := newResponseContext(s.client, decision.CustomerRef, decision.Limits, product, freeLimit, s.recoveryTools())
 			var response *ToolResponse
 			args := json.RawMessage("{}")
 			if req.Params != nil && len(req.Params.Arguments) > 0 {
