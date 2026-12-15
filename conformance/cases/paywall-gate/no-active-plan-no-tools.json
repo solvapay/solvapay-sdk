@@ -1,0 +1,32 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-gate",
+  "case": "no-active-plan-no-tools",
+  "description": "With no recovery tools (a merchant's own MCP server), an upgrade gate with a link names no tool.",
+  "input": {
+    "fn": "buildPaywallGate",
+    "args": {
+      "productRef": "prd_x",
+      "limits": {
+        "withinLimits": false,
+        "remaining": 0,
+        "plan": "",
+        "checkoutUrl": "https://pay.example.com/checkout"
+      }
+    }
+  },
+  "expect": {
+    "result": {
+      "kind": "payment_required",
+      "product": "prd_x",
+      "checkoutUrl": "https://pay.example.com/checkout",
+      "message": "You don't have an active plan for this tool. [Open checkout](https://pay.example.com/checkout) to pick a plan (expires in 15 minutes).",
+      "reason": "upgrade_required",
+      "nextAction": "checkout",
+      "remainingCalls": 0,
+      "links": {
+        "checkout": "https://pay.example.com/checkout"
+      }
+    }
+  }
+}
