@@ -693,10 +693,10 @@ describe('text without the recovery tools', () => {
     expect(msg).toContain(`(${url})`)
   })
 
-  it.each(states)('%s without a link says how to get one', kind => {
+  it.each(states)('%s without a link says there is none, with no retry advice', kind => {
     const msg = buildGateMessageWith({ kind }, gate({ checkoutUrl: '' }))
     expect(msg).not.toMatch(namesATool)
-    expect(msg).toContain('call the tool again to get one')
+    expect(msg).toContain('No checkout link came with this refusal.')
   })
 
   it('a plan ladder still lists the plan links, with no account sentence', () => {
