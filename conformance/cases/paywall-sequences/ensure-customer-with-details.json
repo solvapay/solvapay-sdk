@@ -2,7 +2,7 @@
   "$schema": "../../case.schema.json",
   "suite": "paywall-sequences",
   "case": "ensure-customer-with-details",
-  "description": "ensureCustomer with an externalRef, email and name looks the customer up, then creates it with all three; a paid call for that user reuses the mapping. Without an externalRef there is no lookup and the email is generated from the clock. A cus_ ref is returned as is, and a customer found by a different externalRef is mapped to the user without being created.",
+  "description": "ensureCustomer with an externalRef, email and name looks the customer up, then creates it with all three; a paid call for that user reuses the mapping. Without an externalRef there is no lookup and the email is made up from the customer ref. A cus_ ref is returned as is, and a customer found by a different externalRef is mapped to the user without being created.",
   "setup": {
     "productRef": "prd_pw_seq"
   },
@@ -109,7 +109,7 @@
           "path": "/v1/sdk/customers",
           "body": {
             "reference": "cus_PW03",
-            "email": "user_pw_03-1794561602000@auto-created.local",
+            "email": "user-4927c825b96d4257e8d001544eb5b763@auto-created.local",
             "name": "Grace Hopper"
           }
         }
@@ -121,7 +121,7 @@
             "method": "POST",
             "path": "/v1/sdk/customers",
             "body": {
-              "email": "user_pw_03-1794561602000@auto-created.local",
+              "email": "user-4927c825b96d4257e8d001544eb5b763@auto-created.local",
               "metadata": {},
               "name": "Grace Hopper"
             }
