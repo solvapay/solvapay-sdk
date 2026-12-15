@@ -489,6 +489,32 @@ export class SolvaPayPaywall {
       }
     }
 
+    if (!withinLimits && lastLimitsCheck?.withinLimits) {
+      // The SDK refuses on its own count (the last cached unit is used, or
+      // more parallel callers than units shared one check). The answer it
+      // counted down from allowed the call, and an allowing answer carries no
+      // checkout link, plans or usage. Ask again for the API's refusal. The
+      // verdict stays: when the API still allows (the last unit's usage not
+      // yet counted), the call is refused as before, without a link.
+      // Refusals that arrive together (the over-claimers of one shared check)
+      // share one ask, so one checkout session is created, not one each.
+      const fresh = await sharedLimitsFetchDeduplicator.deduplicate(
+        `${limitsCacheKey}:refusal`,
+        () =>
+          this.apiClient.checkLimits({
+            customerRef: backendCustomerRef,
+            productRef: product,
+            meterName: usageType,
+            includeCheckoutSession: true,
+            ...(metadata.freeLimit ? { freeAllowance: metadata.freeLimit } : {}),
+          }),
+      )
+      if (!fresh.withinLimits) {
+        lastLimitsCheck = fresh
+        checkoutUrl = fresh.checkoutUrl
+      }
+    }
+
     if (!withinLimits) {
       const latencyMs = Date.now() - startTime
       // Awaited (not floated) so the call survives runtimes that

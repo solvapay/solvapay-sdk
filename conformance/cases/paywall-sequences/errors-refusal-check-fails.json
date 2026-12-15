@@ -1,0 +1,84 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-sequences",
+  "case": "errors-refusal-check-fails",
+  "description": "A refusal on the SDK's own count asks the API again for its refusal. When that ask fails, the call fails with the API's error rather than a refusal without a link.",
+  "setup": {
+    "productRef": "prd_sequences"
+  },
+  "steps": [
+    {
+      "fn": "decide",
+      "clock": "2026-12-15T12:00:00.000Z",
+      "args": {
+        "customerRef": "cus_SEQ32"
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 1,
+            "plan": "Pro",
+            "meterName": "requests"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ32"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ32",
+              "productRef": "prd_sequences",
+              "meterName": "requests",
+              "includeCheckoutSession": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-15T12:00:00.100Z",
+      "args": {
+        "customerRef": "cus_SEQ32"
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "status": 503,
+          "body": {
+            "statusCode": 503,
+            "message": "Service unavailable",
+            "error": "Service Unavailable"
+          }
+        }
+      ],
+      "expect": {
+        "error": {
+          "code": "http_503"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ32",
+              "productRef": "prd_sequences",
+              "meterName": "requests",
+              "includeCheckoutSession": true
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
