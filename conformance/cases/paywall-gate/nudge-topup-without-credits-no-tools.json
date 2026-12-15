@@ -1,0 +1,20 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-gate",
+  "case": "nudge-topup-without-credits-no-tools",
+  "description": "With no recovery tools (a merchant's own MCP server), an out-of-calls nudge on a plan without credits names no tool.",
+  "input": {
+    "fn": "buildNudgeMessage",
+    "args": {
+      "state": "topup_required",
+      "limits": {
+        "withinLimits": true,
+        "remaining": 0,
+        "checkoutUrl": "https://checkout.conformance.test/s/5"
+      }
+    }
+  },
+  "expect": {
+    "result": "Heads up — 0 calls left — the next call needs a top-up. [Open checkout](https://checkout.conformance.test/s/5) for more headroom."
+  }
+}

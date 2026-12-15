@@ -1,0 +1,23 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-gate",
+  "case": "nudge-reactivation-without-limits-some-tools",
+  "description": "A reactivation nudge on a server without the account view names only the tools the server has.",
+  "input": {
+    "fn": "buildNudgeMessage",
+    "args": {
+      "state": "reactivation_required",
+      "limits": null,
+      "recoveryTools": {
+        "views": [
+          "checkout",
+          "topup"
+        ],
+        "activatePlan": true
+      }
+    }
+  },
+  "expect": {
+    "result": "Heads up — your plan is no longer active."
+  }
+}

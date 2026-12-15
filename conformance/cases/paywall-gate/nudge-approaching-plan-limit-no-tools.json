@@ -1,0 +1,21 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-gate",
+  "case": "nudge-approaching-plan-limit-no-tools",
+  "description": "With no recovery tools (a merchant's own MCP server), a plan-limit nudge names no tool.",
+  "input": {
+    "fn": "buildNudgeMessage",
+    "args": {
+      "state": "upgrade_required",
+      "limits": {
+        "withinLimits": true,
+        "remaining": 3,
+        "plan": "pln_pw_pro",
+        "checkoutUrl": "https://checkout.conformance.test/s/6"
+      }
+    }
+  },
+  "expect": {
+    "result": "Heads up — approaching your plan's limit this period. [Open checkout](https://checkout.conformance.test/s/6) for more headroom."
+  }
+}
