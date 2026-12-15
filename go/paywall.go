@@ -346,10 +346,42 @@ func (p *Paywall) findByExternalRef(ctx context.Context, externalRef string) (st
 	return customer.Reference, nil
 }
 
-// linkByEmail is the customer with email, given externalRef when it has none.
-// "" when no customer has the email; one linked to another user is refused.
-func (p *Paywall) linkByEmail(ctx context.Context, email, externalRef string, conflict *Error) (string, error) {
-	customer, err := p.client.GetCustomerByEmail(ctx, email)
+// resolveMadeUpEmail resolves a create conflict with the made-up email for key
+// (the user id).
+//
+// Only the made-up email is linked this way: nobody else can claim it, while an
+// email from a sign-in may be unverified, and linking by it would hand this
+// user another person's customer.
+//
+//   - createFirst (a given email conflicted): create with the made-up email.
+//   - A customer already holding the made-up email with no user id, or this
+//     one, is this user's; it gets externalRef when there is one and it has none.
+//   - One linked to another user keeps the address: create once with a unique
+//     made-up address instead.
+//
+// "" when no customer holds the made-up email.
+func (p *Paywall) resolveMadeUpEmail(ctx context.Context, key string, body map[string]any, externalRef string, createFirst bool) (string, error) {
+	email := madeUpEmail(key)
+	create := func(address string) (string, error) {
+		attempt := map[string]any{}
+		for k, v := range body {
+			attempt[k] = v
+		}
+		attempt["email"] = address
+		created, err := p.client.CreateCustomer(ctx, attempt)
+		if err != nil {
+			return "", err
+		}
+		return created.Reference, nil
+	}
+	if createFirst {
+		ref, err := create(email)
+		var apiErr *Error
+		if err == nil || !errors.As(err, &apiErr) || apiErr.Status != 409 {
+			return ref, err
+		}
+	}
+	holder, err := p.client.GetCustomerByEmail(ctx, email)
 	if err != nil {
 		var apiErr *Error
 		if errors.As(err, &apiErr) && apiErr.Status == 404 {
@@ -357,21 +389,19 @@ func (p *Paywall) linkByEmail(ctx context.Context, email, externalRef string, co
 		}
 		return "", err
 	}
-	if customer.ExternalRef != nil && *customer.ExternalRef != "" {
-		if *customer.ExternalRef != externalRef {
-			return "", &Error{
-				Code:    "customer_conflict",
-				Status:  409,
-				Message: fmt.Sprintf("The customer with this user's email (%s) belongs to another user", customer.Reference),
-				Body:    conflict.Body,
+	holderRef := ""
+	if holder.ExternalRef != nil {
+		holderRef = *holder.ExternalRef
+	}
+	if holderRef == "" || holderRef == key {
+		if externalRef != "" && holderRef == "" {
+			if _, err := p.client.UpdateCustomer(ctx, holder.Reference, map[string]any{"externalRef": externalRef}); err != nil {
+				return "", err
 			}
 		}
-		return customer.Reference, nil
+		return holder.Reference, nil
 	}
-	if _, err := p.client.UpdateCustomer(ctx, customer.Reference, map[string]any{"externalRef": externalRef}); err != nil {
-		return "", err
-	}
-	return customer.Reference, nil
+	return create(uniqueMadeUpEmail(key, p.now().UnixMilli()))
 }
 
 func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, options EnsureCustomerOptions) (string, error) {
@@ -413,11 +443,11 @@ func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, optio
 		if lookupErr != nil || found != "" {
 			return found, lookupErr
 		}
-		// A customer has the email sent but no user id: link it to this user.
-		linked, linkErr := p.linkByEmail(ctx, email, options.ExternalRef, apiErr)
-		if linkErr != nil || linked != "" {
-			return linked, linkErr
-		}
+	}
+	// The made-up email: its holder, or a create with it.
+	resolved, resolveErr := p.resolveMadeUpEmail(ctx, key, body, options.ExternalRef, options.Email != "")
+	if resolveErr != nil || resolved != "" {
+		return resolved, resolveErr
 	}
 	return "", &Error{
 		Code:    "customer_conflict",

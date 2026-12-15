@@ -18,6 +18,7 @@ package solvapay
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -29,6 +30,13 @@ const nameMaxLength = 100
 func madeUpEmail(id string) string {
 	sum := sha256.Sum256([]byte(id))
 	return "user-" + hex.EncodeToString(sum[:])[:32] + "@auto-created.local"
+}
+
+// uniqueMadeUpEmail is user-<hex>.<unique>@auto-created.local: for the one case
+// where another user's customer holds the plain address.
+func uniqueMadeUpEmail(id string, unique int64) string {
+	sum := sha256.Sum256([]byte(id))
+	return "user-" + hex.EncodeToString(sum[:])[:32] + "." + strconv.FormatInt(unique, 10) + "@auto-created.local"
 }
 
 // acceptedName is the name trimmed, or "" when there is none or the API would refuse it.
