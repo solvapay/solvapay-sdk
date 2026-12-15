@@ -31,6 +31,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal, TypeVar
 
+from solvapay._customer_details import made_up_email, name_to_send
+
 from .._js import get, truthy
 from ..client import AsyncApiClient
 from ..errors import SolvaPayError
@@ -196,6 +198,33 @@ class Paywall:
             raise
         return customer.reference
 
+    async def _link_by_email(
+        self, email: str, external_ref: str, conflict: SolvaPayError
+    ) -> str | None:
+        """The customer with ``email``, given ``external_ref`` when it has none.
+
+        None when no customer has the email; one linked to another user is refused.
+        """
+        try:
+            customer = await self.api.get_customer_by_query(email=email)
+        except SolvaPayError as error:
+            if error.status == 404:
+                return None
+            raise
+        if customer.external_ref and customer.external_ref != external_ref:
+            raise SolvaPayError(
+                f"The customer with this user's email ({customer.reference}) belongs to "
+                "another user",
+                code="customer_conflict",
+                status=409,
+                body=conflict.body,
+            ) from conflict
+        if not customer.external_ref:
+            await self.api.update_customer(
+                reference=customer.reference, body={"externalRef": external_ref}
+            )
+        return customer.reference
+
     async def _resolve_customer(
         self, customer_ref: str, external_ref: str | None, email: str | None, name: str | None
     ) -> str:
@@ -203,12 +232,13 @@ class Paywall:
             found = await self._find_by_external_ref(external_ref)
             if found:
                 return found
-        body: Json = {
-            "email": email or f"{customer_ref}-{int(time.time() * 1000)}@auto-created.local",
-            "metadata": {},
-        }
-        if name:
-            body["name"] = name
+        # The email given, else one made up from the user id (the same every time);
+        # the name only when the API takes it. See _customer_details.
+        key = external_ref or customer_ref
+        body: Json = {"email": email or made_up_email(key), "metadata": {}}
+        sent_name = name_to_send(name, key)
+        if sent_name:
+            body["name"] = sent_name
         if external_ref:
             body["externalRef"] = external_ref
         try:
@@ -219,6 +249,14 @@ class Paywall:
             found = await self._find_by_external_ref(external_ref) if external_ref else None
             if found:
                 return found
+            # A customer has the email sent but no user id: link it to this user.
+            linked = (
+                await self._link_by_email(body["email"], external_ref, error)
+                if external_ref
+                else None
+            )
+            if linked:
+                return linked
             raise SolvaPayError(
                 f"A customer for {customer_ref} already exists and is not linked to it: "
                 f"{error.message}. Link the existing customer to this externalRef.",

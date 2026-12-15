@@ -15,6 +15,7 @@ from solvapay import (
     SolvaPayError,
     create_solvapay,
 )
+from solvapay._customer_details import made_up_email
 from solvapay.paywall.decide import Paywall
 
 BASE = "https://api.test"
@@ -57,12 +58,49 @@ async def test_creates_the_customer_when_none_exists() -> None:
 
 
 @respx.mock
-async def test_a_generated_email_when_none_is_given() -> None:
+async def test_a_made_up_email_when_none_is_given() -> None:
     respx.get(f"{BASE}/v1/sdk/customers").respond(404, json={"statusCode": 404})
     create = respx.post(f"{BASE}/v1/sdk/customers").respond(201, json=CUSTOMER)
-    await paywall().ensure_customer("user_1", "user_1")
+    await paywall().ensure_customer("session_1", "auth0|user_1")
     email = json.loads(create.calls.last.request.content)["email"]
-    assert email.startswith("user_1-") and email.endswith("@auto-created.local")
+    assert email == made_up_email("auth0|user_1")
+
+
+@respx.mock
+async def test_a_name_the_api_refuses_is_left_out() -> None:
+    respx.get(f"{BASE}/v1/sdk/customers").respond(404, json={"statusCode": 404})
+    create = respx.post(f"{BASE}/v1/sdk/customers").respond(201, json=CUSTOMER)
+    await paywall().ensure_customer("user_1", "user_1", name="alex@example.com")
+    assert "name" not in json.loads(create.calls.last.request.content)
+
+
+@respx.mock
+async def test_a_conflict_links_the_customer_with_the_email_and_no_user_id() -> None:
+    lookup = respx.get(f"{BASE}/v1/sdk/customers")
+    lookup.side_effect = [
+        httpx.Response(404, json={"statusCode": 404}),
+        httpx.Response(404, json={"statusCode": 404}),
+        httpx.Response(200, json=CUSTOMER),
+    ]
+    respx.post(f"{BASE}/v1/sdk/customers").respond(409, json={"statusCode": 409, "message": "x"})
+    update = respx.patch(f"{BASE}/v1/sdk/customers/cus_1").respond(200, json=CUSTOMER)
+    assert await paywall().ensure_customer("user_1", "user_1") == "cus_1"
+    assert json.loads(update.calls.last.request.content) == {"externalRef": "user_1"}
+    assert lookup.calls.last.request.url.params["email"] == made_up_email("user_1")
+
+
+@respx.mock
+async def test_a_conflict_with_another_users_customer_fails() -> None:
+    lookup = respx.get(f"{BASE}/v1/sdk/customers")
+    lookup.side_effect = [
+        httpx.Response(404, json={"statusCode": 404}),
+        httpx.Response(404, json={"statusCode": 404}),
+        httpx.Response(200, json={**CUSTOMER, "externalRef": "someone_else"}),
+    ]
+    respx.post(f"{BASE}/v1/sdk/customers").respond(409, json={"statusCode": 409, "message": "x"})
+    with pytest.raises(SolvaPayError) as caught:
+        await paywall().ensure_customer("user_1", "user_1")
+    assert caught.value.code == "customer_conflict"
 
 
 @respx.mock

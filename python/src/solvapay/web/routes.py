@@ -26,6 +26,8 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, TypeGuard, TypeVar
 
+from solvapay._customer_details import made_up_email, name_to_send
+
 try:
     from starlette.requests import Request
     from starlette.responses import JSONResponse, Response
@@ -990,18 +992,47 @@ class SolvaPayRoutes:
             raise
         return customer.reference
 
+    async def _link_by_email(self, email: str, user_id: str, conflict: SolvaPayError) -> str | None:
+        """The customer with ``email``, given ``user_id`` as externalRef when it has none.
+
+        None when no customer has the email; one linked to another user is refused.
+        """
+        try:
+            customer = await self.api.typed(
+                "Get customer", self.api.client.get_customer_by_query(email=email)
+            )
+        except SolvaPayError as error:
+            if error.status == 404:
+                return None
+            raise
+        if customer.external_ref and customer.external_ref != user_id:
+            raise SolvaPayError(
+                f"The customer with this user's email ({customer.reference}) belongs to "
+                "another user",
+                code="customer_conflict",
+                status=409,
+                body=conflict.body,
+            ) from conflict
+        if not customer.external_ref:
+            await self.api.typed(
+                "Update customer",
+                self.api.client.update_customer(
+                    reference=customer.reference, body={"externalRef": user_id}
+                ),
+            )
+        return customer.reference
+
     async def _resolve_customer(self, user: User) -> str:
         found = await self._find_customer(user.id)
         if found is not None:
             return found
-        body: Json = {
-            # The API requires an email; as TypeScript, a user without one gets a
-            # placeholder unique to them.
-            "email": user.email or f"{user.id}-{int(time.time() * 1000)}@auto-created.local",
-            "metadata": {},
-        }
-        if user.name:
-            body["name"] = user.name
+        # The API requires an email: a user without one gets one made up from their
+        # id (the same every time); the name only when the API takes it. See
+        # _customer_details.
+        body: Json = {"email": user.email or made_up_email(user.id), "metadata": {}}
+        name = name_to_send(user.name, user.id)
+        if name:
+            body["name"] = name
         body["externalRef"] = user.id
         try:
             created = await self.api.call("Create customer", "POST", "/v1/sdk/customers", body=body)
@@ -1013,6 +1044,10 @@ class SolvaPayRoutes:
             again = await self._find_customer(user.id)
             if again is not None:
                 return again
+            # A customer has the email sent but no user id: link it to this user.
+            linked = await self._link_by_email(body["email"], user.id, error)
+            if linked is not None:
+                return linked
             raise SolvaPayError(
                 f"A customer for {user.id} already exists and is not linked to it: "
                 f"{error.message}. Link the existing customer to this externalRef.",
