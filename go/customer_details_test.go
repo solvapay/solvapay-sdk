@@ -3,6 +3,7 @@ package solvapay
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -109,7 +110,7 @@ func TestAGivenEmailIsNeverLinked(t *testing.T) {
 	var created []string
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Query().Get("externalRef") != "":
+		case r.Method == http.MethodGet:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = io.WriteString(w, `{"statusCode":404,"message":"Customer not found"}`)
 		case r.Method == http.MethodPost:
@@ -140,11 +141,23 @@ func TestAGivenEmailIsNeverLinked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := paywall.EnsureCustomer(context.Background(), "auth0|claims", EnsureCustomerOptions{ExternalRef: "auth0|claims", Email: "victim@example.com"})
+	ref, err := paywall.ensureUserCustomer(context.Background(), "auth0|claims", EnsureCustomerOptions{Email: "victim@example.com"})
 	if err != nil || ref != "cus_MINE" {
-		t.Fatalf("EnsureCustomer = %q, %v; want cus_MINE", ref, err)
+		t.Fatalf("ensureUserCustomer = %q, %v; want cus_MINE", ref, err)
 	}
 	if len(created) != 2 || created[1] != madeUpEmail("auth0|claims") {
 		t.Fatalf("created %v, want the given email then the made-up one", created)
+	}
+
+	// EnsureCustomer is called with the merchant's own data: it keeps the
+	// conflict rather than create a second customer.
+	created = nil
+	_, err = paywall.EnsureCustomer(context.Background(), "user_1", EnsureCustomerOptions{ExternalRef: "user_1", Email: "victim@example.com"})
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != "customer_conflict" {
+		t.Fatalf("EnsureCustomer error = %v, want customer_conflict", err)
+	}
+	if len(created) != 1 {
+		t.Fatalf("created %v, want only the given email", created)
 	}
 }

@@ -282,7 +282,7 @@ func (p *Paywall) EnsureCustomer(ctx context.Context, customerRef string, option
 		key = customerRef
 	}
 	return p.ensureShared(ctx, p.customers, p.customerLookups, customerRef, key, func(ctx context.Context) (string, error) {
-		return p.resolveCustomer(ctx, customerRef, options)
+		return p.resolveCustomer(ctx, customerRef, options, false)
 	})
 }
 
@@ -293,7 +293,7 @@ func (p *Paywall) EnsureCustomer(ctx context.Context, customerRef string, option
 func (p *Paywall) ensureUserCustomer(ctx context.Context, userID string, options EnsureCustomerOptions) (string, error) {
 	options.ExternalRef = userID
 	return p.ensureShared(ctx, p.userCustomers, p.userLookups, userID, userID, func(ctx context.Context) (string, error) {
-		return p.resolveCustomer(ctx, userID, options)
+		return p.resolveCustomer(ctx, userID, options, true)
 	})
 }
 
@@ -404,7 +404,11 @@ func (p *Paywall) resolveMadeUpEmail(ctx context.Context, key string, body map[s
 	return create(uniqueMadeUpEmail(key, p.now().UnixMilli()))
 }
 
-func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, options EnsureCustomerOptions) (string, error) {
+// resolveCustomer finds or creates the customer. forUser is the sign-in path
+// (ensureUserCustomer): there a given email that conflicts falls back to the
+// made-up email, since a sign-in email may be unverified and belong to someone
+// else. EnsureCustomer keeps the conflict.
+func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, options EnsureCustomerOptions, forUser bool) (string, error) {
 	if options.ExternalRef != "" {
 		found, err := p.findByExternalRef(ctx, options.ExternalRef)
 		if err != nil || found != "" {
@@ -445,7 +449,7 @@ func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, optio
 		}
 	}
 	// The made-up email: its holder, or a create with it.
-	resolved, resolveErr := p.resolveMadeUpEmail(ctx, key, body, options.ExternalRef, options.Email != "" && options.ExternalRef != "")
+	resolved, resolveErr := p.resolveMadeUpEmail(ctx, key, body, options.ExternalRef, forUser && options.Email != "")
 	if resolveErr != nil || resolved != "" {
 		return resolved, resolveErr
 	}
