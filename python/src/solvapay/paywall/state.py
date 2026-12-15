@@ -194,8 +194,9 @@ def plan_ladder(gate: Json) -> str | None:
 _VIEWER_TOOL = "account"
 
 # Said when a refusal carries no checkout link and the server has no tool to
-# get one: the next call asks the API, whose refusal carries the link.
-_NO_LINK = "No checkout link came with this refusal; call the tool again to get one."
+# get one. It gives no retry advice: a refusal the handler makes itself comes
+# back the same on every call.
+_NO_LINK = "No checkout link came with this refusal."
 
 
 @dataclass(frozen=True)

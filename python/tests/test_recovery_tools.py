@@ -30,10 +30,10 @@ def test_no_tools_names_none_and_keeps_the_link(kind: str) -> None:
 
 
 @pytest.mark.parametrize("kind", STATES)
-def test_no_tools_and_no_link_says_how_to_get_one(kind: str) -> None:
+def test_no_tools_and_no_link_says_there_is_none(kind: str) -> None:
     message = build_gate_message(kind, {})  # type: ignore[arg-type]
     assert not NAMES_A_TOOL.search(message)
-    assert "call the tool again to get one" in message
+    assert "No checkout link came with this refusal." in message
 
 
 def test_names_only_the_views_the_server_has() -> None:
