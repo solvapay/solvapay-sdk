@@ -16,6 +16,7 @@ import type {
   PaywallToolResult,
   SolvaPayClient,
 } from './types'
+import { acceptedName, madeUpEmail } from './customer-details'
 import { buildPaywallGate } from './paywall-gate'
 import { generateRequestId } from './request-id'
 import { requireProductRef } from './resolve-product-ref'
@@ -757,24 +758,24 @@ export class SolvaPayPaywall {
 
       this.customerCreationAttempts.add(customerRef)
 
+      // The email given, else one made up from the user id (the same every
+      // time, see customer-details.ts); the name only when the API takes it.
+      const name = this.nameToSend(options?.name, externalRef || customerRef)
+      const createParams: {
+        email: string
+        name?: string
+        externalRef?: string
+        metadata: Record<string, unknown>
+      } = {
+        email: options?.email || (await madeUpEmail(externalRef || customerRef)),
+        metadata: {},
+      }
+
+      if (name) {
+        createParams.name = name
+      }
+
       try {
-        // Prepare customer creation params
-        // Use provided email/name, or fallback to auto-generated values
-        // Use a timestamp-based email to avoid conflicts with old orphaned records
-        const createParams: {
-          email: string
-          name?: string
-          externalRef?: string
-          metadata: Record<string, unknown>
-        } = {
-          email: options?.email || `${customerRef}-${Date.now()}@auto-created.local`,
-          metadata: {},
-        }
-
-        if (options?.name) {
-          createParams.name = options.name
-        }
-
         if (externalRef) {
           createParams.externalRef = externalRef
         }
@@ -814,14 +815,14 @@ export class SolvaPayPaywall {
           }
 
           // If conflict is due to email uniqueness but externalRef lookup failed,
-          // retry creation with a generated email while preserving externalRef.
-          // This allows resolving stale customers created before externalRef was set.
+          // find the customer by the email sent (given or made up) and link it.
+          // This resolves customers created before externalRef was set.
           const isEmailConflict =
             errorMessage.includes('email') || errorMessage.includes('identifier email')
 
-          if (externalRef && isEmailConflict && options?.email) {
+          if (externalRef && isEmailConflict) {
             try {
-              const byEmail = await this.apiClient.getCustomer({ email: options.email })
+              const byEmail = await this.apiClient.getCustomer({ email: createParams.email })
               if (byEmail && byEmail.customerRef) {
                 this.customerRefMapping.set(customerRef, byEmail.customerRef)
                 this.log(
@@ -852,37 +853,42 @@ export class SolvaPayPaywall {
               )
             }
 
-            try {
-              const retryParams: {
-                email: string
-                name?: string
-                externalRef?: string
-                metadata: Record<string, unknown>
-              } = {
-                email: `${customerRef}-${Date.now()}@auto-created.local`,
-                externalRef,
-                metadata: {},
+            // A given email belongs to a customer that could not be found:
+            // create this user's customer with the made-up email instead. (When
+            // the made-up email was the one that conflicted, retrying it would
+            // conflict again.)
+            if (options?.email)
+              try {
+                const retryParams: {
+                  email: string
+                  name?: string
+                  externalRef?: string
+                  metadata: Record<string, unknown>
+                } = {
+                  email: await madeUpEmail(externalRef),
+                  externalRef,
+                  metadata: {},
+                }
+
+                if (name) {
+                  retryParams.name = name
+                }
+
+                const retryResult = await this.apiClient.createCustomer(retryParams)
+                const retryObj = retryResult as unknown as Record<string, string>
+                const retryRef = retryObj.customerRef || retryObj.reference || customerRef
+
+                this.customerRefMapping.set(customerRef, retryRef)
+                this.log(
+                  `⚠️ Retried customer creation for ${customerRef} with generated email after email conflict`,
+                )
+                return retryRef
+              } catch (retryError: unknown) {
+                console.warn(
+                  `⚠️ Retry create customer with generated email failed for ${customerRef}:`,
+                  retryError instanceof Error ? retryError.message : retryError,
+                )
               }
-
-              if (options?.name) {
-                retryParams.name = options.name
-              }
-
-              const retryResult = await this.apiClient.createCustomer(retryParams)
-              const retryObj = retryResult as unknown as Record<string, string>
-              const retryRef = retryObj.customerRef || retryObj.reference || customerRef
-
-              this.customerRefMapping.set(customerRef, retryRef)
-              this.log(
-                `⚠️ Retried customer creation for ${customerRef} with generated email after email conflict`,
-              )
-              return retryRef
-            } catch (retryError: unknown) {
-              console.warn(
-                `⚠️ Retry create customer with generated email failed for ${customerRef}:`,
-                retryError instanceof Error ? retryError.message : retryError,
-              )
-            }
           }
 
           // We have a known conflict but could not resolve the existing customer reference.
@@ -938,10 +944,14 @@ export class SolvaPayPaywall {
           `Cannot create a customer for user ${userId}: the API client has no createCustomer`,
         )
       }
+      // The email given, else one made up from the user id (the same every
+      // time, see customer-details.ts); the name only when the API takes it.
+      const email = details?.email || (await madeUpEmail(userId))
+      const name = this.nameToSend(details?.name, userId)
       try {
         const created = (await this.apiClient.createCustomer({
-          email: details?.email || `${userId}-${Date.now()}@auto-created.local`,
-          ...(details?.name ? { name: details.name } : {}),
+          email,
+          ...(name ? { name } : {}),
           externalRef: userId,
           metadata: {},
         })) as unknown as Record<string, string>
@@ -951,16 +961,62 @@ export class SolvaPayPaywall {
         }
         return createdRef
       } catch (error) {
-        // Another request created this user's customer first.
         if (error instanceof SolvaPayError && error.status === 409) {
+          // Another request created this user's customer first.
           const raced = await this.findCustomerByExternalRef(userId)
           if (raced) return raced
+          // A customer already has this email but no user id: one created
+          // before it was linked to a user (by ensureCustomer without an
+          // externalRef, or by hand). Link it to this user.
+          const linked = await this.linkCustomerByEmail(email, userId)
+          if (linked) return linked
         }
         throw error
       }
     })
     this.userCustomerRefs.set(userId, ref)
     return ref
+  }
+
+  /**
+   * The customer with `email`, given `externalRef` when it has none. Null when
+   * no customer has the email. A customer linked to another user is refused.
+   */
+  private async linkCustomerByEmail(email: string, externalRef: string): Promise<string | null> {
+    let customer: Awaited<ReturnType<SolvaPayClient['getCustomer']>>
+    try {
+      customer = await this.apiClient.getCustomer({ email })
+    } catch (error) {
+      if (error instanceof SolvaPayError && error.status === 404) return null
+      throw error
+    }
+    if (!customer?.customerRef) return null
+    if (customer.externalRef && customer.externalRef !== externalRef) {
+      throw new SolvaPayError(
+        `The customer with this user's email (${customer.customerRef}) belongs to another user`,
+        { status: 409, code: 'customer_conflict' },
+      )
+    }
+    if (!customer.externalRef) {
+      if (!this.apiClient.updateCustomer) {
+        throw new SolvaPayError(
+          `Cannot link customer ${customer.customerRef} to user ${externalRef}: the API client has no updateCustomer`,
+        )
+      }
+      await this.apiClient.updateCustomer(customer.customerRef, { externalRef })
+    }
+    return customer.customerRef
+  }
+
+  /** The name to send for a new customer, or undefined; a name the API would refuse is left out. */
+  private nameToSend(name: string | undefined, userId: string): string | undefined {
+    const accepted = acceptedName(name)
+    if (name?.trim() && !accepted) {
+      console.warn(
+        `⚠️  Creating customer for ${userId} without a name: SolvaPay takes letters, numbers, spaces and . , ' " & / ( ) + : - (up to 100 characters)`,
+      )
+    }
+    return accepted
   }
 
   /** The customer whose externalRef is `externalRef`, or null when there is none (404). */

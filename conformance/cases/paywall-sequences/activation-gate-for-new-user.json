@@ -29,7 +29,7 @@
           "path": "/v1/sdk/customers",
           "body": {
             "reference": "cus_PW01",
-            "email": "user_pw_01-1794560400000@auto-created.local",
+            "email": "user-2e19fffa6abdd6920fe68a325b8930e8@auto-created.local",
             "name": "user_pw_01"
           }
         },
@@ -112,7 +112,7 @@
             "method": "POST",
             "path": "/v1/sdk/customers",
             "body": {
-              "email": "user_pw_01-1794560400000@auto-created.local",
+              "email": "user-2e19fffa6abdd6920fe68a325b8930e8@auto-created.local",
               "metadata": {},
               "externalRef": "user_pw_01"
             }
