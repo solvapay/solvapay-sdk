@@ -282,7 +282,7 @@ func (p *Paywall) EnsureCustomer(ctx context.Context, customerRef string, option
 		key = customerRef
 	}
 	return p.ensureShared(ctx, p.customers, p.customerLookups, customerRef, key, func(ctx context.Context) (string, error) {
-		return p.resolveCustomer(ctx, customerRef, options)
+		return p.resolveCustomer(ctx, customerRef, options, false)
 	})
 }
 
@@ -293,7 +293,7 @@ func (p *Paywall) EnsureCustomer(ctx context.Context, customerRef string, option
 func (p *Paywall) ensureUserCustomer(ctx context.Context, userID string, options EnsureCustomerOptions) (string, error) {
 	options.ExternalRef = userID
 	return p.ensureShared(ctx, p.userCustomers, p.userLookups, userID, userID, func(ctx context.Context) (string, error) {
-		return p.resolveCustomer(ctx, userID, options)
+		return p.resolveCustomer(ctx, userID, options, true)
 	})
 }
 
@@ -346,20 +346,90 @@ func (p *Paywall) findByExternalRef(ctx context.Context, externalRef string) (st
 	return customer.Reference, nil
 }
 
-func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, options EnsureCustomerOptions) (string, error) {
+// resolveMadeUpEmail resolves a create conflict with the made-up email for key
+// (the user id).
+//
+// Only the made-up email is linked this way: nobody else can claim it, while an
+// email from a sign-in may be unverified, and linking by it would hand this
+// user another person's customer.
+//
+//   - createFirst (a given email conflicted): create with the made-up email.
+//   - A customer already holding the made-up email with no user id, or this
+//     one, is this user's; it gets externalRef when there is one and it has none.
+//   - One linked to another user keeps the address: create once with a unique
+//     made-up address instead.
+//
+// "" when no customer holds the made-up email.
+func (p *Paywall) resolveMadeUpEmail(ctx context.Context, key string, body map[string]any, externalRef string, createFirst bool) (string, error) {
+	email := madeUpEmail(key)
+	create := func(address string) (string, error) {
+		attempt := map[string]any{}
+		for k, v := range body {
+			attempt[k] = v
+		}
+		attempt["email"] = address
+		created, err := p.client.CreateCustomer(ctx, attempt)
+		if err != nil {
+			return "", err
+		}
+		return created.Reference, nil
+	}
+	if createFirst {
+		ref, err := create(email)
+		var apiErr *Error
+		if err == nil || !errors.As(err, &apiErr) || apiErr.Status != 409 {
+			return ref, err
+		}
+	}
+	holder, err := p.client.GetCustomerByEmail(ctx, email)
+	if err != nil {
+		var apiErr *Error
+		if errors.As(err, &apiErr) && apiErr.Status == 404 {
+			return "", nil
+		}
+		return "", err
+	}
+	holderRef := ""
+	if holder.ExternalRef != nil {
+		holderRef = *holder.ExternalRef
+	}
+	if holderRef == "" || holderRef == key {
+		if externalRef != "" && holderRef == "" {
+			if _, err := p.client.UpdateCustomer(ctx, holder.Reference, map[string]any{"externalRef": externalRef}); err != nil {
+				return "", err
+			}
+		}
+		return holder.Reference, nil
+	}
+	return create(uniqueMadeUpEmail(key, p.now().UnixMilli()))
+}
+
+// resolveCustomer finds or creates the customer. forUser is the sign-in path
+// (ensureUserCustomer): there a given email that conflicts falls back to the
+// made-up email, since a sign-in email may be unverified and belong to someone
+// else. EnsureCustomer keeps the conflict.
+func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, options EnsureCustomerOptions, forUser bool) (string, error) {
 	if options.ExternalRef != "" {
 		found, err := p.findByExternalRef(ctx, options.ExternalRef)
 		if err != nil || found != "" {
 			return found, err
 		}
 	}
+	// The email given, else one made up from the user id (the same every time);
+	// the name only when the API takes it. See customer_details.go.
+	key := options.ExternalRef
+	if key == "" {
+		key = customerRef
+	}
 	email := options.Email
 	if email == "" {
-		email = fmt.Sprintf("%s-%d@auto-created.local", customerRef, p.now().UnixMilli())
+		email = madeUpEmail(key)
 	}
 	body := map[string]any{"email": email, "metadata": map[string]any{}}
-	if options.Name != "" {
-		body["name"] = options.Name
+	if name := acceptedName(options.Name); name != "" {
+		body["name"] = name
+	} else if strings.TrimSpace(options.Name) != "" {
+		p.logger.Warn("Creating customer without a name: SolvaPay takes letters, numbers, spaces and . , ' \" & / ( ) + : - (up to 100 characters)", "user", key)
 	}
 	if options.ExternalRef != "" {
 		body["externalRef"] = options.ExternalRef
@@ -377,6 +447,11 @@ func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, optio
 		if lookupErr != nil || found != "" {
 			return found, lookupErr
 		}
+	}
+	// The made-up email: its holder, or a create with it.
+	resolved, resolveErr := p.resolveMadeUpEmail(ctx, key, body, options.ExternalRef, forUser && options.Email != "")
+	if resolveErr != nil || resolved != "" {
+		return resolved, resolveErr
 	}
 	return "", &Error{
 		Code:    "customer_conflict",
