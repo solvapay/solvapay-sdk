@@ -1,0 +1,213 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-sequences",
+  "case": "parallel-refusals-share-one-ask",
+  "description": "Four calls arrive together with two units left: two are allowed and two are refused on the SDK's own count. The two refusals share one ask of the API (one checkout session, not one each), and both carry its link. The next call is refused from the cache (the last unit was claimed) and asks again; the API refuses, and the refusal carries its link.",
+  "setup": {
+    "productRef": "prd_sequences"
+  },
+  "steps": [
+    {
+      "fn": "decideConcurrently",
+      "clock": "2026-12-15T12:00:00.000Z",
+      "args": {
+        "customerRef": "cus_SEQ31",
+        "count": 4
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 2,
+            "plan": "Pro",
+            "meterName": "requests"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": false,
+            "remaining": 0,
+            "plan": "Pro",
+            "meterName": "requests",
+            "used": 10,
+            "limit": 10,
+            "paywallReason": "limit_reached",
+            "checkoutUrl": "https://checkout.conformance.test/s/3"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/usages",
+          "body": {
+            "reference": "usage_1",
+            "success": true
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/usages",
+          "body": {
+            "reference": "usage_1",
+            "success": true
+          }
+        }
+      ],
+      "expect": {
+        "result": [
+          "allow",
+          "allow",
+          "gate",
+          "gate"
+        ],
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ31",
+              "productRef": "prd_sequences",
+              "meterName": "requests",
+              "includeCheckoutSession": true
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ31",
+              "productRef": "prd_sequences",
+              "meterName": "requests",
+              "includeCheckoutSession": true
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/usages",
+            "body": {
+              "customerRef": "cus_SEQ31",
+              "actionType": "api_call",
+              "units": 1,
+              "outcome": "paywall",
+              "productRef": "prd_sequences",
+              "duration": 0,
+              "idempotencyKey": "solvapay_1797336000000_<random>:paywall",
+              "metadata": {
+                "action": "requests",
+                "requestId": "solvapay_1797336000000_<random>"
+              },
+              "timestamp": "2026-12-15T12:00:00.000Z"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/usages",
+            "body": {
+              "customerRef": "cus_SEQ31",
+              "actionType": "api_call",
+              "units": 1,
+              "outcome": "paywall",
+              "productRef": "prd_sequences",
+              "duration": 0,
+              "idempotencyKey": "solvapay_1797336000000_<random>:paywall",
+              "metadata": {
+                "action": "requests",
+                "requestId": "solvapay_1797336000000_<random>"
+              },
+              "timestamp": "2026-12-15T12:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-15T12:00:01.000Z",
+      "args": {
+        "customerRef": "cus_SEQ31"
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": false,
+            "remaining": 0,
+            "plan": "Pro",
+            "meterName": "requests",
+            "used": 10,
+            "limit": 10,
+            "paywallReason": "limit_reached",
+            "checkoutUrl": "https://checkout.conformance.test/s/4"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/usages",
+          "body": {
+            "reference": "usage_1",
+            "success": true
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "gate",
+          "customerRef": "cus_SEQ31",
+          "gate": {
+            "kind": "payment_required",
+            "product": "prd_sequences",
+            "checkoutUrl": "https://checkout.conformance.test/s/4",
+            "message": "You've used 10 of 10 included requests this period. [Open checkout](https://checkout.conformance.test/s/4) to continue (expires in 15 minutes), or call the `account` tool with view: 'checkout'.",
+            "planRef": "Pro",
+            "meterName": "requests",
+            "included": {
+              "total": 10,
+              "used": 10,
+              "remaining": 0
+            },
+            "reason": "limit_reached",
+            "nextAction": "checkout",
+            "remainingCalls": 0,
+            "links": {
+              "checkout": "https://checkout.conformance.test/s/4"
+            }
+          }
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ31",
+              "productRef": "prd_sequences",
+              "meterName": "requests",
+              "includeCheckoutSession": true
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/usages",
+            "body": {
+              "customerRef": "cus_SEQ31",
+              "actionType": "api_call",
+              "units": 1,
+              "outcome": "paywall",
+              "productRef": "prd_sequences",
+              "duration": 0,
+              "idempotencyKey": "solvapay_1797336001000_<random>:paywall",
+              "metadata": {
+                "action": "requests",
+                "requestId": "solvapay_1797336001000_<random>"
+              },
+              "timestamp": "2026-12-15T12:00:01.000Z"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -496,13 +496,19 @@ export class SolvaPayPaywall {
       // checkout link, plans or usage. Ask again for the API's refusal. The
       // verdict stays: when the API still allows (the last unit's usage not
       // yet counted), the call is refused as before, without a link.
-      const fresh = await this.apiClient.checkLimits({
-        customerRef: backendCustomerRef,
-        productRef: product,
-        meterName: usageType,
-        includeCheckoutSession: true,
-        ...(metadata.freeLimit ? { freeAllowance: metadata.freeLimit } : {}),
-      })
+      // Refusals that arrive together (the over-claimers of one shared check)
+      // share one ask, so one checkout session is created, not one each.
+      const fresh = await sharedLimitsFetchDeduplicator.deduplicate(
+        `${limitsCacheKey}:refusal`,
+        () =>
+          this.apiClient.checkLimits({
+            customerRef: backendCustomerRef,
+            productRef: product,
+            meterName: usageType,
+            includeCheckoutSession: true,
+            ...(metadata.freeLimit ? { freeAllowance: metadata.freeLimit } : {}),
+          }),
+      )
       if (!fresh.withinLimits) {
         lastLimitsCheck = fresh
         checkoutUrl = fresh.checkoutUrl
