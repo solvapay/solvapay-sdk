@@ -672,10 +672,26 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 	}
 
 	if !within {
+		action := actionOf(limits, usageType)
+		if jsTruthy(limits["withinLimits"]) {
+			// Refused on our own count (the last cached unit is used, or more
+			// parallel callers than units shared one check). The answer we
+			// counted down from allowed the call, and an allowing answer has
+			// no checkout link, plans or usage: ask the API for its refusal.
+			// When it still allows (the last call's usage not yet counted),
+			// the call stays refused, without a link.
+			fresh, err := p.client.CheckLimits(ctx, body)
+			if err != nil {
+				return Decision{}, err
+			}
+			if !jsTruthy(fresh["withinLimits"]) {
+				limits = fresh
+			}
+		}
 		p.TrackUsage(ctx, UsageEvent{
 			CustomerRef: backendRef,
 			Product:     product,
-			Action:      actionOf(limits, usageType),
+			Action:      action,
 			Outcome:     "paywall",
 			RequestID:   requestID,
 			Duration:    p.now().Sub(started),
