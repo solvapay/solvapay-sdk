@@ -18,7 +18,7 @@ func TestGateTextWithoutRecoveryTools(t *testing.T) {
 			t.Errorf("%s with a link: %q", kind, withLink)
 		}
 		noLinkText := BuildGateMessage(kind, map[string]any{})
-		if namesATool.MatchString(noLinkText) || !strings.Contains(noLinkText, "call the tool again to get one") {
+		if namesATool.MatchString(noLinkText) || !strings.Contains(noLinkText, "No checkout link came with this refusal.") {
 			t.Errorf("%s without a link: %q", kind, noLinkText)
 		}
 	}

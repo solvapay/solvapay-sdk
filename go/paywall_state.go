@@ -219,8 +219,9 @@ func oneRecoveryTools(tools []RecoveryTools) *RecoveryTools {
 }
 
 // noLink is said when a refusal carries no checkout link and the server has
-// no tool to get one: the next call asks the API, whose refusal carries it.
-const noLink = "No checkout link came with this refusal; call the tool again to get one."
+// no tool to get one. It gives no retry advice: a refusal the handler makes
+// itself comes back the same on every call.
+const noLink = "No checkout link came with this refusal."
 
 // viewer is "call the `account` tool with view: '…'", or "" when the server
 // has no such view.
