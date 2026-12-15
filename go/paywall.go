@@ -76,6 +76,9 @@ type Paywall struct {
 	// own check, so it then asks the API again and sees a renewed allowance.
 	limitAliases  map[string]limitAlias
 	limitsFetches map[string]*limitsFetch
+	// refusalAsks shares one ask for the API's refusal between refusals on
+	// the SDK's own count that arrive together.
+	refusalAsks map[string]*flight[map[string]any]
 }
 
 // NewPaywall builds the paywall for client.
@@ -99,6 +102,7 @@ func NewPaywall(client *Client, options PaywallOptions) (*Paywall, error) {
 		limits:          map[string]*limitsEntry{},
 		limitAliases:    map[string]limitAlias{},
 		limitsFetches:   map[string]*limitsFetch{},
+		refusalAsks:     map[string]*flight[map[string]any]{},
 	}
 	if p.productRef == "" {
 		p.productRef = os.Getenv("SOLVAPAY_PRODUCT_REF")
@@ -299,6 +303,32 @@ func (p *Paywall) ensureUserCustomer(ctx context.Context, userID string, options
 
 // ensureShared caches a resolved customer under cacheKey and shares one
 // in-flight resolve per lookupKey across concurrent callers.
+// askRefusal asks the API for its limits answer at a refusal on the SDK's own
+// count. Refusals that arrive together (the over-claimers of one shared check)
+// share one ask, so one checkout session is created, not one each.
+func (p *Paywall) askRefusal(ctx context.Context, key string, body map[string]any) (map[string]any, error) {
+	p.mu.Lock()
+	ask, joined := p.refusalAsks[key]
+	if !joined {
+		ask = &flight[map[string]any]{done: make(chan struct{})}
+		p.refusalAsks[key] = ask
+	}
+	p.mu.Unlock()
+	if !joined {
+		ask.value, ask.err = p.client.CheckLimits(context.WithoutCancel(ctx), body)
+		p.mu.Lock()
+		delete(p.refusalAsks, key)
+		p.mu.Unlock()
+		close(ask.done)
+	}
+	select {
+	case <-ask.done:
+		return ask.value, ask.err
+	case <-ctx.Done():
+		return nil, &Error{Code: "network_error", Message: ctx.Err().Error()}
+	}
+}
+
 func (p *Paywall) ensureShared(ctx context.Context, cache map[string]string, lookups map[string]*flight[string], cacheKey, lookupKey string, resolve func(context.Context) (string, error)) (string, error) {
 	p.mu.Lock()
 	if ref, ok := cache[cacheKey]; ok {
@@ -680,7 +710,7 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 			// no checkout link, plans or usage: ask the API for its refusal.
 			// When it still allows (the last call's usage not yet counted),
 			// the call stays refused, without a link.
-			fresh, err := p.client.CheckLimits(ctx, body)
+			fresh, err := p.askRefusal(ctx, key, body)
 			if err != nil {
 				return Decision{}, err
 			}
