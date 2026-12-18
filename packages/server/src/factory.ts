@@ -619,6 +619,8 @@ export interface SolvaPay {
    * @param params - Customer lookup parameters
    * @param params.customerRef - Optional customer reference (SolvaPay ID)
    * @param params.externalRef - Optional external reference (e.g., Supabase ID)
+   * @param params.principalRef - Optional SolvaPay account's pairwise reference at your
+   *   business (`ppl_…`, the `principal` an agent's token carries)
    * @returns Customer details with purchases and metadata
    *
    * @example
@@ -632,11 +634,17 @@ export interface SolvaPay {
    * const customer = await solvaPay.getCustomer({
    *   externalRef: 'user_123'
    * });
+   *
+   * // Lookup an agent's account by its principal
+   * const customer = await solvaPay.getCustomer({
+   *   principalRef: agent.principalRef
+   * });
    * ```
    */
   getCustomer(params: {
     customerRef?: string
     externalRef?: string
+    principalRef?: string
   }): Promise<CustomerResponseMapped>
 
   /**

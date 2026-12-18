@@ -70,6 +70,8 @@ export type CustomerResponseMapped = {
   email?: string
   name?: string
   externalRef?: string
+  /** For a SolvaPay account's customer, its pairwise reference at your business, `ppl_…`. */
+  principalRef?: string
   plan?: string
   purchases?: PurchaseInfo[]
 }
@@ -360,10 +362,15 @@ export interface SolvaPayClient {
     params: components['schemas']['UpdateCustomerRequest'],
   ): Promise<{ customerRef: string }>
 
-  // GET: /v1/sdk/customers/{reference} or /v1/sdk/customers?externalRef={externalRef}
+  // GET: /v1/sdk/customers/{reference} or /v1/sdk/customers?externalRef=|principalRef=|email=
   getCustomer(params: {
     customerRef?: string
     externalRef?: string
+    /**
+     * A SolvaPay account's pairwise reference at your business, `ppl_…`: the
+     * `principal` an agent's token carries (`principalRef` on a verified agent).
+     */
+    principalRef?: string
     email?: string
   }): Promise<CustomerResponseMapped>
 
