@@ -325,22 +325,26 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
       }
     },
 
-    // GET: /v1/sdk/customers/{reference} or /v1/sdk/customers?externalRef={externalRef}|email={email}
+    // GET: /v1/sdk/customers/{reference} or /v1/sdk/customers?externalRef=|principalRef=|email=
     async getCustomer(params) {
       let url
-      let isByExternalRef = false
-      let isByEmail = false
+      let lookup: string | undefined
 
       if (params.externalRef) {
         url = `${base}/v1/sdk/customers?externalRef=${encodeURIComponent(params.externalRef)}`
-        isByExternalRef = true
+        lookup = `externalRef: ${params.externalRef}`
+      } else if (params.principalRef) {
+        url = `${base}/v1/sdk/customers?principalRef=${encodeURIComponent(params.principalRef)}`
+        lookup = `principalRef: ${params.principalRef}`
       } else if (params.email) {
         url = `${base}/v1/sdk/customers?email=${encodeURIComponent(params.email)}`
-        isByEmail = true
+        lookup = `email: ${params.email}`
       } else if (params.customerRef) {
         url = `${base}/v1/sdk/customers/${segment(params.customerRef)}`
       } else {
-        throw new SolvaPayError('One of customerRef, externalRef, or email must be provided')
+        throw new SolvaPayError(
+          'One of customerRef, externalRef, principalRef, or email must be provided',
+        )
       }
 
       const res = await fetch(url, {
@@ -354,12 +358,12 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
 
       const result = await res.json()
 
-      // If getting by externalRef, support all backend response shapes:
+      // If getting by a query, support all backend response shapes:
       // - direct customer object
       // - array of customers
       // - wrapped object with `customers` or `customer`
       let customer = result
-      if (isByExternalRef || isByEmail) {
+      if (lookup) {
         const directCustomer =
           result &&
           typeof result === 'object' &&
@@ -379,7 +383,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
         customer = directCustomer || wrappedCustomer || customers[0]
 
         if (!customer) {
-          throw new SolvaPayError(`No customer found with externalRef: ${params.externalRef}`)
+          throw new SolvaPayError(`No customer found with ${lookup}`)
         }
       }
 
@@ -391,6 +395,7 @@ export function createSolvaPayClient(opts: ServerClientOptions): SolvaPayClient 
         email: customer.email,
         name: customer.name,
         externalRef: customer.externalRef,
+        principalRef: customer.principalRef,
         purchases: customer.purchases || [],
       }
     },
