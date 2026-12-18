@@ -75,11 +75,15 @@ export class FakeSolvaPayApi {
   /**
    * Finds an account's customer by its principal, as SolvaPay does: the
    * principal is in `principalRef` only, never in `externalRef`, so a lookup by
-   * `externalRef` finds no account's customer.
+   * `externalRef` finds no account's customer. As in the real client,
+   * `externalRef` wins when both are given.
    */
   async getCustomer(params: { principalRef?: string; externalRef?: string }) {
     this.lookups.push(params.principalRef ?? '')
-    const customerRef = params.principalRef ? this.customers.get(params.principalRef) : undefined
+    const customerRef =
+      params.principalRef && !params.externalRef
+        ? this.customers.get(params.principalRef)
+        : undefined
     if (!customerRef) {
       // As the SDK client throws for a 404: a SolvaPayError carrying the status.
       throw Object.assign(new Error(`Get customer failed (404): not found`), { status: 404 })

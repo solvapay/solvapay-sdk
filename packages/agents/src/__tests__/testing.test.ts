@@ -21,4 +21,12 @@ describe('FakeSolvaPayApi', () => {
       status: 404,
     })
   })
+
+  it('lets externalRef win over principalRef, as the real client does', async () => {
+    const api = new FakeSolvaPayApi()
+
+    await expect(
+      api.getCustomer({ externalRef: 'user_1', principalRef: 'ppl_ABCDEFGHIJKLMNOP' }),
+    ).rejects.toMatchObject({ status: 404 })
+  })
 })
