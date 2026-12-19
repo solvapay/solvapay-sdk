@@ -41,6 +41,34 @@ export interface AgentCall {
   signal: AbortSignal
   /** Added to every log line about this call, for example the route or the tool. */
   logFields?: Record<string, unknown>
+  /**
+   * Called once, the first time SolvaPay answers that the call waits for the
+   * owner, before the wait goes on: a merchant that streams can tell its caller
+   * now, with the approval to point at. Not called when the call is refused
+   * instead of waiting (`maxWaitSeconds` 0, or no time left). The wait goes
+   * on whatever the callback does: if it throws or its promise rejects, the
+   * error is logged as `call.on_waiting_failed`.
+   */
+  onWaiting?: (held: Held) => unknown
+  /**
+   * The longest the first authorize may hold the call, in seconds, when it
+   * should hear sooner that the call waits; later ones hold as long as allowed.
+   * SolvaPay holds a call for the owner within one authorize, so without this
+   * a wait is only known when that authorize ends. A short first wait also
+   * shortens SolvaPay's own waits within it, such as for the owner confirming
+   * their card at the merchant. A whole number of seconds.
+   */
+  firstWaitSeconds?: number
+}
+
+/** A call SolvaPay holds for its owner's approval. */
+export interface Held {
+  callRef: string
+  approvalRef: string
+  /** SolvaPay's sentence for the human. */
+  message: string
+  /** When the approval lapses. */
+  expiresAt: string
 }
 
 /** Why a call was refused. `message` is the sentence for the human, in every case. */
@@ -157,11 +185,23 @@ export function createAgentCalls(deps: {
     async begin(call) {
       const deadline = now() + deps.maxWaitSeconds * 1000
       const facts = call.prompt
-      for (;;) {
-        const wait = Math.max(
-          0,
-          Math.min(AUTHORIZE_WAIT_MAX_SECONDS, Math.floor((deadline - now()) / 1000)),
+      if (
+        call.firstWaitSeconds !== undefined &&
+        !(Number.isInteger(call.firstWaitSeconds) && call.firstWaitSeconds >= 0)
+      ) {
+        throw new Error(
+          `firstWaitSeconds must be a whole number of seconds, 0 or more, got ${call.firstWaitSeconds}`,
         )
+      }
+      let first = true
+      let told = false
+      for (;;) {
+        const most =
+          first && call.firstWaitSeconds !== undefined
+            ? Math.min(AUTHORIZE_WAIT_MAX_SECONDS, call.firstWaitSeconds)
+            : AUTHORIZE_WAIT_MAX_SECONDS
+        first = false
+        const wait = Math.max(0, Math.min(most, Math.floor((deadline - now()) / 1000)))
         let answer: AuthorizeResponse
         try {
           answer = await client.authorize({
@@ -209,9 +249,40 @@ export function createAgentCalls(deps: {
         }
         if (now() >= deadline) return refuse(call, 'approval_timed_out', answer.message, held)
         log.info('call.waiting', { ...callFields(call), ...held })
+        if (!told && call.onWaiting) {
+          told = true
+          tellWaiting(call, call.onWaiting, {
+            ...held,
+            message: answer.message,
+            expiresAt: answer.approval.expiresAt,
+          })
+        }
         await sleep(answer.retryAfterSeconds * 1000, call.signal)
       }
     },
+  }
+
+  /**
+   * The owner is already being asked, so a failing notice must not end the
+   * call or, as an unhandled rejection, the merchant's process: it is logged
+   * and the wait goes on.
+   */
+  function tellWaiting(
+    call: AgentCall,
+    onWaiting: NonNullable<AgentCall['onWaiting']>,
+    held: Held,
+  ) {
+    const failed = (error: unknown) =>
+      log.error('call.on_waiting_failed', {
+        ...callFields(call),
+        callRef: held.callRef,
+        error: errorMessage(error),
+      })
+    try {
+      Promise.resolve(onWaiting(held)).catch(failed)
+    } catch (error) {
+      failed(error)
+    }
   }
 }
 
