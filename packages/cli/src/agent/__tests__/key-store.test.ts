@@ -18,7 +18,7 @@ const answer = (agentKey: string) => ({
   providerRef: PROV,
   agentKey,
   agentRef: 'agt_A',
-  merchantName: 'Opper',
+  merchantName: 'Acme',
   api: 'https://api.example.test/v1',
 })
 

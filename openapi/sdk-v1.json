@@ -1723,6 +1723,48 @@
         ],
         "type": "object"
       },
+      "CreateManagedMerchantDto": {
+        "properties": {
+          "businessType": {
+            "default": "company",
+            "enum": [
+              "individual",
+              "company"
+            ],
+            "type": "string"
+          },
+          "country": {
+            "pattern": "^[A-Z]{2}$",
+            "type": "string"
+          },
+          "externalRef": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "orgNumber": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "vatNumber": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "externalRef",
+          "name",
+          "country"
+        ],
+        "type": "object"
+      },
       "CreatePaymentIntentDto": {
         "properties": {
           "amount": {
@@ -2782,6 +2824,25 @@
           "customerRef",
           "credits",
           "balance"
+        ],
+        "type": "object"
+      },
+      "IssueInvoiceDto": {
+        "properties": {
+          "externalRef": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "number": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "externalRef",
+          "number"
         ],
         "type": "object"
       },
@@ -3987,6 +4048,59 @@
         ],
         "type": "object"
       },
+      "RecordInvoicePaymentDto": {
+        "properties": {
+          "amount": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "evidence": {
+            "properties": {
+              "description": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              "ref": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "method": {
+            "enum": [
+              "bank_transfer",
+              "mobile_wallet",
+              "card",
+              "bank_payment",
+              "other"
+            ],
+            "type": "string"
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "amount",
+          "method",
+          "paidAt",
+          "evidence"
+        ],
+        "type": "object"
+      },
       "RecordMeterEventZodDto": {
         "properties": {
           "customerRef": {
@@ -4042,6 +4156,679 @@
         },
         "required": [
           "config"
+        ],
+        "type": "object"
+      },
+      "SdkInvoiceAddress": {
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "description": "ISO 3166-1 alpha-2",
+            "example": "SE",
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "line1",
+          "postalCode",
+          "city",
+          "country"
+        ],
+        "type": "object"
+      },
+      "SdkInvoiceLine": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "example": 1,
+            "type": "number"
+          },
+          "unitPrice": {
+            "description": "Price of one unit before VAT, in minor units",
+            "example": 100000,
+            "type": "number"
+          },
+          "vatRate": {
+            "description": "VAT rate in percent",
+            "example": 25,
+            "type": "number"
+          }
+        },
+        "required": [
+          "description",
+          "quantity",
+          "unitPrice",
+          "vatRate"
+        ],
+        "type": "object"
+      },
+      "SdkInvoiceListResponse": {
+        "properties": {
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/SdkInvoiceResponse"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "example": 50,
+            "type": "number"
+          },
+          "offset": {
+            "example": 0,
+            "type": "number"
+          },
+          "total": {
+            "example": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "invoices",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "type": "object"
+      },
+      "SdkInvoicePayee": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/SdkInvoicePayeeAccount"
+            },
+            "type": "array"
+          },
+          "name": {
+            "example": "Example AB",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "type": "object"
+      },
+      "SdkInvoicePayeeAccount": {
+        "properties": {
+          "bic": {
+            "description": "BIC, for an `iban` account",
+            "type": "string"
+          },
+          "scheme": {
+            "enum": [
+              "se_bankgiro",
+              "se_plusgiro",
+              "iban"
+            ],
+            "example": "se_bankgiro",
+            "type": "string"
+          },
+          "value": {
+            "example": "5050-1055",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scheme",
+          "value"
+        ],
+        "type": "object"
+      },
+      "SdkInvoicePayer": {
+        "properties": {
+          "accountRef": {
+            "description": "The payer's SolvaPay account, once claimed",
+            "type": "string"
+          },
+          "address": {
+            "$ref": "#/components/schemas/SdkInvoiceAddress"
+          },
+          "country": {
+            "description": "ISO 3166-1 alpha-2",
+            "example": "SE",
+            "type": "string"
+          },
+          "email": {
+            "example": "ap@acme.example",
+            "type": "string"
+          },
+          "name": {
+            "example": "Acme AB",
+            "type": "string"
+          },
+          "orgNumber": {
+            "example": "556677-8899",
+            "type": "string"
+          },
+          "vatNumber": {
+            "example": "SE556677889901",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "country"
+        ],
+        "type": "object"
+      },
+      "SdkInvoicePayment": {
+        "properties": {
+          "amount": {
+            "description": "Minor units of the invoice's currency",
+            "example": 50000,
+            "type": "number"
+          },
+          "amountBeyondDue": {
+            "description": "The part of this payment beyond what remained to pay",
+            "example": 0,
+            "type": "number"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/SdkInvoicePaymentEvidence"
+          },
+          "method": {
+            "enum": [
+              "bank_transfer",
+              "mobile_wallet",
+              "card",
+              "bank_payment",
+              "other"
+            ],
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string"
+          },
+          "ref": {
+            "example": "pay_A1B2C3D4",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "solvapay",
+              "external"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "amount",
+          "method",
+          "source",
+          "paidAt",
+          "recordedAt"
+        ],
+        "type": "object"
+      },
+      "SdkInvoicePaymentEvidence": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "ref": {
+            "description": "The payment's id where it was seen",
+            "example": "books-payment-981",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "type": "object"
+      },
+      "SdkInvoicePaymentOption": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/SdkInvoicePayeeAccount"
+            },
+            "type": "array"
+          },
+          "amount": {
+            "description": "What remains to pay, in minor units",
+            "example": 125000,
+            "type": "number"
+          },
+          "currency": {
+            "example": "SEK",
+            "type": "string"
+          },
+          "payeeName": {
+            "type": "string"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/SdkInvoicePaymentReference"
+          },
+          "type": {
+            "description": "How to pay. More types (`mobile_wallet`, `card`, `bank_payment`) are added later.",
+            "enum": [
+              "bank_transfer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "amount",
+          "currency",
+          "accounts",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "SdkInvoicePaymentReference": {
+        "properties": {
+          "scheme": {
+            "enum": [
+              "se_ocr",
+              "no_kid",
+              "rf",
+              "none"
+            ],
+            "example": "se_ocr",
+            "type": "string"
+          },
+          "value": {
+            "description": "Absent when the scheme is `none`",
+            "example": "1234567897",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scheme"
+        ],
+        "type": "object"
+      },
+      "SdkInvoicePaymentResponse": {
+        "properties": {
+          "invoice": {
+            "$ref": "#/components/schemas/SdkInvoiceResponse"
+          },
+          "payment": {
+            "$ref": "#/components/schemas/SdkInvoicePayment"
+          },
+          "recorded": {
+            "description": "False when a payment with the same evidence ref was already recorded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "invoice",
+          "payment",
+          "recorded"
+        ],
+        "type": "object"
+      },
+      "SdkInvoiceResponse": {
+        "properties": {
+          "amountDue": {
+            "example": 125000,
+            "type": "number"
+          },
+          "amountOverpaid": {
+            "description": "Paid beyond the amount due",
+            "example": 0,
+            "type": "number"
+          },
+          "amountPaid": {
+            "example": 0,
+            "type": "number"
+          },
+          "amountRemaining": {
+            "example": 125000,
+            "type": "number"
+          },
+          "cancelledAt": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "currency": {
+            "example": "SEK",
+            "type": "string"
+          },
+          "dueDate": {
+            "example": "2026-12-31",
+            "type": "string"
+          },
+          "externalRef": {
+            "description": "The invoice's id in the books",
+            "example": "1042",
+            "type": "string"
+          },
+          "issueDate": {
+            "example": "2026-12-01",
+            "type": "string"
+          },
+          "issuedAt": {
+            "description": "When it first held both its id and its number in the books",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SdkInvoiceLine"
+            },
+            "type": "array"
+          },
+          "number": {
+            "example": "1042",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "books",
+              "checkout"
+            ],
+            "type": "string"
+          },
+          "overdue": {
+            "description": "Still outstanding after its due date",
+            "type": "boolean"
+          },
+          "overpaid": {
+            "description": "More was paid than was due",
+            "type": "boolean"
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "payee": {
+            "$ref": "#/components/schemas/SdkInvoicePayee"
+          },
+          "payer": {
+            "$ref": "#/components/schemas/SdkInvoicePayer"
+          },
+          "paymentOptions": {
+            "description": "Ways to pay what remains; empty once nothing remains or it is cancelled",
+            "items": {
+              "$ref": "#/components/schemas/SdkInvoicePaymentOption"
+            },
+            "type": "array"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/SdkInvoicePayment"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "example": "inv_A1B2C3D4",
+            "type": "string"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/SdkInvoicePaymentReference"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "partially_paid",
+              "paid",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "tax": {
+            "items": {
+              "$ref": "#/components/schemas/SdkInvoiceTaxTotal"
+            },
+            "type": "array"
+          },
+          "terms": {
+            "description": "Days to pay",
+            "example": 30,
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "viewedAt": {
+            "description": "When the payer first opened it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "origin",
+          "issueDate",
+          "dueDate",
+          "currency",
+          "amountDue",
+          "amountPaid",
+          "amountRemaining",
+          "amountOverpaid",
+          "overpaid",
+          "overdue",
+          "status",
+          "reference",
+          "payer",
+          "payments",
+          "paymentOptions",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "SdkInvoiceTaxTotal": {
+        "properties": {
+          "amount": {
+            "description": "VAT, in minor units",
+            "example": 25000,
+            "type": "number"
+          },
+          "rate": {
+            "description": "VAT rate in percent",
+            "example": 25,
+            "type": "number"
+          },
+          "taxableAmount": {
+            "description": "Amount before VAT, in minor units",
+            "example": 100000,
+            "type": "number"
+          }
+        },
+        "required": [
+          "rate",
+          "taxableAmount",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "SdkManagedMerchantListResponse": {
+        "properties": {
+          "limit": {
+            "example": 50,
+            "type": "number"
+          },
+          "merchants": {
+            "items": {
+              "$ref": "#/components/schemas/SdkManagedMerchantResponse"
+            },
+            "type": "array"
+          },
+          "offset": {
+            "example": 0,
+            "type": "number"
+          },
+          "total": {
+            "example": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "merchants",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "type": "object"
+      },
+      "SdkManagedMerchantResponse": {
+        "properties": {
+          "businessType": {
+            "enum": [
+              "individual",
+              "company"
+            ],
+            "type": "string"
+          },
+          "claimed": {
+            "description": "A person has taken ownership of the merchant",
+            "type": "boolean"
+          },
+          "country": {
+            "description": "ISO 3166-1 alpha-2",
+            "example": "SE",
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "externalRef": {
+            "description": "Your own id for the business",
+            "example": "business-42",
+            "type": "string"
+          },
+          "name": {
+            "example": "Example AB",
+            "type": "string"
+          },
+          "orgNumber": {
+            "example": "556677-8899",
+            "type": "string"
+          },
+          "payee": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SdkMerchantPayee"
+              }
+            ],
+            "description": "Where its customers pay it directly"
+          },
+          "paymentMethods": {
+            "items": {
+              "$ref": "#/components/schemas/SdkMerchantPaymentMethod"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "description": "The merchant. Send it in `X-SolvaPay-Merchant` to act for it.",
+            "example": "prov_A1B2C3D4",
+            "type": "string"
+          },
+          "vatNumber": {
+            "example": "SE556677889901",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "externalRef",
+          "name",
+          "country",
+          "businessType",
+          "claimed",
+          "paymentMethods",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "SdkMerchantPayee": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/SdkMerchantPayeeAccount"
+            },
+            "type": "array"
+          },
+          "name": {
+            "example": "Example AB",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "type": "object"
+      },
+      "SdkMerchantPayeeAccount": {
+        "properties": {
+          "bic": {
+            "description": "BIC, for an `iban` account",
+            "type": "string"
+          },
+          "scheme": {
+            "enum": [
+              "se_bankgiro",
+              "se_plusgiro",
+              "iban"
+            ],
+            "example": "se_bankgiro",
+            "type": "string"
+          },
+          "value": {
+            "example": "5050-1055",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scheme",
+          "value"
+        ],
+        "type": "object"
+      },
+      "SdkMerchantPaymentMethod": {
+        "properties": {
+          "requires": {
+            "description": "What is missing before the method is active",
+            "example": [
+              "payee"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "`active` when payers can use it. `unavailable` until what `requires` lists is in place.",
+            "enum": [
+              "active",
+              "pending",
+              "needs_info",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "A way the merchant can be paid. `bank_transfer` today; more types (`mobile_wallet`, `card`) are added later.",
+            "example": "bank_transfer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status"
         ],
         "type": "object"
       },
@@ -4729,6 +5516,50 @@
         },
         "type": "object"
       },
+      "SetMerchantPayeeDto": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "properties": {
+                "bic": {
+                  "pattern": "^[A-Z0-9]{8}([A-Z0-9]{3})?$",
+                  "type": "string"
+                },
+                "scheme": {
+                  "enum": [
+                    "se_bankgiro",
+                    "se_plusgiro",
+                    "iban"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "scheme",
+                "value"
+              ],
+              "type": "object"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "type": "object"
+      },
       "TaxBreakdownDto": {
         "properties": {
           "currency": {
@@ -5321,6 +6152,256 @@
         },
         "type": "object"
       },
+      "UpsertInvoiceDto": {
+        "properties": {
+          "amountDue": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "externalRef": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "issueDate": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "properties": {
+                "description": {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "quantity": {
+                  "exclusiveMinimum": true,
+                  "maximum": 1000000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "unitPrice": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "vatRate": {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "description",
+                "quantity",
+                "unitPrice",
+                "vatRate"
+              ],
+              "type": "object"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "number": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "books",
+              "checkout"
+            ],
+            "type": "string"
+          },
+          "payee": {
+            "properties": {
+              "accounts": {
+                "items": {
+                  "properties": {
+                    "bic": {
+                      "pattern": "^[A-Z0-9]{8}([A-Z0-9]{3})?$",
+                      "type": "string"
+                    },
+                    "scheme": {
+                      "enum": [
+                        "se_bankgiro",
+                        "se_plusgiro",
+                        "iban"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "maxLength": 40,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "scheme",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              },
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "payer": {
+            "properties": {
+              "accountRef": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "address": {
+                "properties": {
+                  "city": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "country": {
+                    "pattern": "^[A-Z]{2}$",
+                    "type": "string"
+                  },
+                  "line1": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "line2": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "postalCode": {
+                    "maxLength": 20,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "region": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "line1",
+                  "postalCode",
+                  "city",
+                  "country"
+                ],
+                "type": "object"
+              },
+              "country": {
+                "pattern": "^[A-Z]{2}$",
+                "type": "string"
+              },
+              "email": {
+                "format": "email",
+                "maxLength": 320,
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "orgNumber": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "vatNumber": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "reference": {
+            "properties": {
+              "scheme": {
+                "enum": [
+                  "se_ocr",
+                  "no_kid",
+                  "rf",
+                  "none"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "maxLength": 35,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "tax": {
+            "items": {
+              "properties": {
+                "amount": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "rate": {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "taxableAmount": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "rate",
+                "taxableAmount",
+                "amount"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "terms": {
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "origin",
+          "issueDate",
+          "currency",
+          "amountDue",
+          "reference",
+          "payer"
+        ],
+        "type": "object"
+      },
       "UsageRecordResponse": {
         "properties": {
           "creditDebit": {
@@ -5896,6 +6977,11 @@
             "example": true,
             "type": "boolean"
           },
+          "merchant": {
+            "description": "Set only on events delivered to a manager: the merchant you manage that the event happened to (`prov_…`). The merchant's own endpoints receive the same event, with the same `id`, without it.",
+            "example": "prov_A1B2C3D4",
+            "type": "string"
+          },
           "request": {
             "allOf": [
               {
@@ -5968,6 +7054,11 @@
           "payment.canceled",
           "payment.disputed",
           "payment.dispute_closed",
+          "invoice.created",
+          "invoice.issued",
+          "invoice.partially_paid",
+          "invoice.paid",
+          "invoice.cancelled",
           "payout.paid",
           "payout.failed",
           "checkout_session.created",
@@ -7656,6 +8747,732 @@
         ]
       }
     },
+    "/v1/sdk/invoices": {
+      "get": {
+        "description": "Lists your invoices, newest first, optionally by `externalRef` or `status`.",
+        "operationId": "listInvoices",
+        "parameters": [
+          {
+            "description": "Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.",
+            "in": "header",
+            "name": "X-SolvaPay-Merchant",
+            "required": false,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "externalRef",
+            "required": false,
+            "schema": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "partially_paid",
+                "paid",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkInvoiceListResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "List invoices",
+        "tags": [
+          "Invoices"
+        ]
+      },
+      "post": {
+        "description": "Creates an invoice, or updates the one with the same `externalRef`. While it is open or partially paid, the new content replaces the old and the amounts follow, for example after a credit note. A paid or cancelled invoice only accepts the content it already has. An invoice without `externalRef` needs an `idempotency-key` header. Answers 201 when it created the invoice and 200 when it found or updated it.",
+        "operationId": "createInvoice",
+        "parameters": [
+          {
+            "description": "Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.",
+            "in": "header",
+            "name": "X-SolvaPay-Merchant",
+            "required": false,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required when `externalRef` is absent: a retry with the same key returns the same invoice",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertInvoiceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkInvoiceResponse"
+                }
+              }
+            },
+            "description": "Invoice found or updated"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkInvoiceResponse"
+                }
+              }
+            },
+            "description": "Invoice created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid invoice"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The invoice is paid or cancelled, or its origin or currency differs"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "Create or update an invoice",
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
+    "/v1/sdk/invoices/{ref}": {
+      "get": {
+        "description": "Returns the invoice, its payments and the ways to pay what remains.",
+        "operationId": "getInvoice",
+        "parameters": [
+          {
+            "description": "Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.",
+            "in": "header",
+            "name": "X-SolvaPay-Merchant",
+            "required": false,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Invoice reference",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "example": "inv_A1B2C3D4",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkInvoiceResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invoice not found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "Get an invoice",
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
+    "/v1/sdk/invoices/{ref}/cancel": {
+      "post": {
+        "description": "Cancels an open or partially paid invoice. Cancelling a cancelled invoice changes nothing; a paid invoice refuses.",
+        "operationId": "cancelInvoice",
+        "parameters": [
+          {
+            "description": "Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.",
+            "in": "header",
+            "name": "X-SolvaPay-Merchant",
+            "required": false,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Invoice reference",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "example": "inv_A1B2C3D4",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkInvoiceResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invoice not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The invoice is paid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "Cancel an invoice",
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
+    "/v1/sdk/invoices/{ref}/issued": {
+      "post": {
+        "description": "For an invoice that started at a checkout: after you create it in your own books, send the id and number they gave it. The invoice then holds them, later upserts can find it by `externalRef`, and `invoice.issued` is sent once. Reporting the same id and number again changes nothing. Use this rather than `POST /v1/sdk/invoices` with the books' id, which would create a second invoice. A cancelled invoice, an invoice already issued with other values, or an id another invoice holds, refuses.",
+        "operationId": "markInvoiceIssued",
+        "parameters": [
+          {
+            "description": "Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.",
+            "in": "header",
+            "name": "X-SolvaPay-Merchant",
+            "required": false,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Invoice reference",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "example": "inv_A1B2C3D4",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueInvoiceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkInvoiceResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invoice not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The invoice is cancelled, already issued with another id or number, or the id belongs to another invoice"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "Report the number the books gave an invoice",
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
+    "/v1/sdk/invoices/{ref}/payments": {
+      "post": {
+        "description": "Records a payment seen outside SolvaPay, such as in your books. Partial payments add up. A payment beyond what remains is recorded and flags the invoice as overpaid. Sending the same `evidence.ref` again records nothing and returns the payment already recorded. A cancelled invoice refuses payments.",
+        "operationId": "recordInvoicePayment",
+        "parameters": [
+          {
+            "description": "Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.",
+            "in": "header",
+            "name": "X-SolvaPay-Merchant",
+            "required": false,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Invoice reference",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "example": "inv_A1B2C3D4",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordInvoicePaymentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkInvoicePaymentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invoice not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The invoice is cancelled, or the evidence ref was recorded with another amount"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "Record a payment on an invoice",
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
+    "/v1/sdk/invoices/{ref}/viewed": {
+      "post": {
+        "description": "Records when the payer first opened the invoice. Later calls change nothing.",
+        "operationId": "markInvoiceViewed",
+        "parameters": [
+          {
+            "description": "Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.",
+            "in": "header",
+            "name": "X-SolvaPay-Merchant",
+            "required": false,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Invoice reference",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "example": "inv_A1B2C3D4",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkInvoiceResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invoice not found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "Mark an invoice as viewed",
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
     "/v1/sdk/limits": {
       "post": {
         "description": "Checks whether a customer has an active purchase for a product and is within their usage limits. Returns a checkout URL if payment is required.",
@@ -7746,9 +9563,20 @@
     },
     "/v1/sdk/merchant": {
       "get": {
-        "description": "Returns the subset of provider data safe to render in a customer-facing checkout: display name, legal name, support contact, terms and privacy URLs, and logo. Used by SDK components like MandateText and CheckoutSummary.",
+        "description": "Returns the subset of provider data safe to render in a customer-facing checkout: display name, legal name, support contact, terms and privacy URLs, and logo. Used by SDK components like MandateText and CheckoutSummary. With `X-SolvaPay-Merchant`, returns the identity of that managed merchant.",
         "operationId": "getMerchant",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.",
+            "in": "header",
+            "name": "X-SolvaPay-Merchant",
+            "required": false,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -7809,6 +9637,371 @@
         "summary": "Get merchant identity for the authenticated provider",
         "tags": [
           "Merchant"
+        ]
+      }
+    },
+    "/v1/sdk/merchant/payee": {
+      "put": {
+        "description": "Stores the accounts the customers of a merchant you manage pay it on, replacing what was stored. Bank transfer becomes an active payment method for the merchant, with no verification. Needs `X-SolvaPay-Merchant`: a secret key cannot change the accounts of its own merchant here.",
+        "operationId": "setMerchantPayee",
+        "parameters": [
+          {
+            "description": "Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404.",
+            "in": "header",
+            "name": "X-SolvaPay-Merchant",
+            "required": true,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMerchantPayeeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkManagedMerchantResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid payee, or no `X-SolvaPay-Merchant` header"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No merchant you manage has this reference"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "Set where a managed merchant is paid",
+        "tags": [
+          "Merchant"
+        ]
+      }
+    },
+    "/v1/sdk/merchants": {
+      "get": {
+        "description": "Newest first. Filter by `externalRef` to find the one for a business.",
+        "operationId": "listManagedMerchants",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "externalRef",
+            "required": false,
+            "schema": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkManagedMerchantListResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "List the merchants you manage",
+        "tags": [
+          "Merchants"
+        ]
+      },
+      "post": {
+        "description": "Creates a merchant for a business you serve, with you as its manager. It needs no onboarding: it can hold invoices and payee accounts at once. `externalRef` is your own id for the business, and creating with the same one again returns the merchant already made, unchanged. Answers 201 when it created the merchant and 200 when it found it. Sandbox keys only for now.",
+        "operationId": "createManagedMerchant",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManagedMerchantDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkManagedMerchantResponse"
+                }
+              }
+            },
+            "description": "The merchant already made for this externalRef"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkManagedMerchantResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid merchant"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "A live key: managed merchants are sandbox only for now"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The externalRef names a merchant you no longer manage"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "Create a merchant you manage",
+        "tags": [
+          "Merchants"
+        ]
+      }
+    },
+    "/v1/sdk/merchants/{ref}": {
+      "get": {
+        "description": "Returns the merchant, whether a person has claimed it, where its customers pay it, and how ready each payment method is.",
+        "operationId": "getManagedMerchant",
+        "parameters": [
+          {
+            "description": "Merchant reference",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "example": "prov_A1B2C3D4",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkManagedMerchantResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The credentials are not allowed to do this"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No merchant you manage has this reference"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          }
+        },
+        "security": [
+          {
+            "SecretKey": []
+          }
+        ],
+        "summary": "Get a merchant you manage",
+        "tags": [
+          "Merchants"
         ]
       }
     },

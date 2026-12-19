@@ -1,0 +1,21 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-gate",
+  "case": "nudge-topup-running-low-no-tools",
+  "description": "With no recovery tools (a merchant's own MCP server), a running-low nudge with no link names no tool.",
+  "input": {
+    "fn": "buildNudgeMessage",
+    "args": {
+      "state": "topup_required",
+      "limits": {
+        "withinLimits": true,
+        "remaining": 2,
+        "creditBalance": 25,
+        "creditsPerUnit": 10
+      }
+    }
+  },
+  "expect": {
+    "result": "Heads up — running low on credits."
+  }
+}

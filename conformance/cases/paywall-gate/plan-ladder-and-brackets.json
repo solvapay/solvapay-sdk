@@ -32,6 +32,10 @@
             "checkoutUrl": "https://pay.example.com/c/small"
           }
         ]
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

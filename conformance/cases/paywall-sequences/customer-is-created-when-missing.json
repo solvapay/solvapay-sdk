@@ -61,7 +61,7 @@
             "method": "POST",
             "path": "/v1/sdk/customers",
             "body": {
-              "email": "user_seq_10-1794484800000@auto-created.local",
+              "email": "user-a59b7f62343ee9e523305060738b7006@auto-created.local",
               "metadata": {},
               "externalRef": "user_seq_10"
             }

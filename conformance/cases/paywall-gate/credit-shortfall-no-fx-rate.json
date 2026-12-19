@@ -33,6 +33,10 @@
           "creditsPerMinorUnit": 100
         },
         "currency": "EUR"
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

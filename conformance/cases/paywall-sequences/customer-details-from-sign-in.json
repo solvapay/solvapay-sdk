@@ -1,0 +1,268 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-sequences",
+  "case": "customer-details-from-sign-in",
+  "description": "Details from a sign-in provider. With no email, the email is made up from the user id: user-<first 32 hex characters of sha256(id)>@auto-created.local, the same for every call, so an id with | (auth0|…) still gives a valid address. A name is sent trimmed when the API takes it (letters, numbers, spaces and . , ' \" & / ( ) + : -, up to 100 characters), accented and non-Latin letters included; an email address, an underscore or a ! is left out and the customer is created without a name. The API names a customer created without a name after the email's local part.",
+  "setup": {
+    "productRef": "prd_signin"
+  },
+  "steps": [
+    {
+      "fn": "ensureCustomer",
+      "clock": "2026-12-15T09:00:00.000Z",
+      "args": {
+        "customerRef": "auth0|6b2048c458df61a5950b2399",
+        "externalRef": "auth0|6b2048c458df61a5950b2399",
+        "name": "alex@example.com"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "status": 404,
+          "body": {
+            "statusCode": 404,
+            "message": "Customer not found"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_SI01",
+            "externalRef": "auth0|6b2048c458df61a5950b2399",
+            "email": "user-9ef323dcf61286fcf057579ce17dc717@auto-created.local",
+            "name": "user-9ef323dcf61286fcf057579ce17dc717"
+          }
+        }
+      ],
+      "expect": {
+        "result": "cus_SI01",
+        "apiCalls": [
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "externalRef": "auth0|6b2048c458df61a5950b2399"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/customers",
+            "body": {
+              "email": "user-9ef323dcf61286fcf057579ce17dc717@auto-created.local",
+              "metadata": {},
+              "externalRef": "auth0|6b2048c458df61a5950b2399"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "ensureCustomer",
+      "clock": "2026-12-15T09:00:01.000Z",
+      "args": {
+        "customerRef": "google-oauth2|1045",
+        "externalRef": "google-oauth2|1045",
+        "name": "  José Ñúñez  "
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "status": 404,
+          "body": {
+            "statusCode": 404,
+            "message": "Customer not found"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_SI02",
+            "externalRef": "google-oauth2|1045",
+            "email": "user-2dd36d7a664fa423d74fe7d2e4e7a1c3@auto-created.local",
+            "name": "José Ñúñez"
+          }
+        }
+      ],
+      "expect": {
+        "result": "cus_SI02",
+        "apiCalls": [
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "externalRef": "google-oauth2|1045"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/customers",
+            "body": {
+              "email": "user-2dd36d7a664fa423d74fe7d2e4e7a1c3@auto-created.local",
+              "metadata": {},
+              "name": "José Ñúñez",
+              "externalRef": "google-oauth2|1045"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "ensureCustomer",
+      "clock": "2026-12-15T09:00:02.000Z",
+      "args": {
+        "customerRef": "auth0|li-1",
+        "externalRef": "auth0|li-1",
+        "name": "李小龙"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "status": 404,
+          "body": {
+            "statusCode": 404,
+            "message": "Customer not found"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_SI03",
+            "externalRef": "auth0|li-1",
+            "email": "user-070a06bf67f9eedc027396f2d18fbf5a@auto-created.local",
+            "name": "李小龙"
+          }
+        }
+      ],
+      "expect": {
+        "result": "cus_SI03",
+        "apiCalls": [
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "externalRef": "auth0|li-1"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/customers",
+            "body": {
+              "email": "user-070a06bf67f9eedc027396f2d18fbf5a@auto-created.local",
+              "metadata": {},
+              "name": "李小龙",
+              "externalRef": "auth0|li-1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "ensureCustomer",
+      "clock": "2026-12-15T09:00:03.000Z",
+      "args": {
+        "customerRef": "github|ada_l",
+        "externalRef": "github|ada_l",
+        "name": "ada_l"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "status": 404,
+          "body": {
+            "statusCode": 404,
+            "message": "Customer not found"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_SI04",
+            "externalRef": "github|ada_l",
+            "email": "user-12ef83da93f4c4dde01bb18b8bd87e5c@auto-created.local",
+            "name": "user-12ef83da93f4c4dde01bb18b8bd87e5c"
+          }
+        }
+      ],
+      "expect": {
+        "result": "cus_SI04",
+        "apiCalls": [
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "externalRef": "github|ada_l"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/customers",
+            "body": {
+              "email": "user-12ef83da93f4c4dde01bb18b8bd87e5c@auto-created.local",
+              "metadata": {},
+              "externalRef": "github|ada_l"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "ensureCustomer",
+      "clock": "2026-12-15T09:00:04.000Z",
+      "args": {
+        "customerRef": "auth0|hi",
+        "externalRef": "auth0|hi",
+        "name": "Hi!"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/v1/sdk/customers",
+          "status": 404,
+          "body": {
+            "statusCode": 404,
+            "message": "Customer not found"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/customers",
+          "body": {
+            "reference": "cus_SI05",
+            "externalRef": "auth0|hi",
+            "email": "user-917d3b1097ce1c7aa3e9178d95010798@auto-created.local",
+            "name": "user-917d3b1097ce1c7aa3e9178d95010798"
+          }
+        }
+      ],
+      "expect": {
+        "result": "cus_SI05",
+        "apiCalls": [
+          {
+            "method": "GET",
+            "path": "/v1/sdk/customers",
+            "query": {
+              "externalRef": "auth0|hi"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/customers",
+            "body": {
+              "email": "user-917d3b1097ce1c7aa3e9178d95010798@auto-created.local",
+              "metadata": {},
+              "externalRef": "auth0|hi"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -16,6 +16,7 @@ import type {
   PaywallToolResult,
   SolvaPayClient,
 } from './types'
+import { acceptedName, madeUpEmail } from './customer-details'
 import { buildPaywallGate } from './paywall-gate'
 import { generateRequestId } from './request-id'
 import { requireProductRef } from './resolve-product-ref'
@@ -85,6 +86,14 @@ export type {
  * @see {@link PaywallDecision} for the preferred decision-based API
  * @since 1.0.0
  */
+
+/** A 409 from the API, from the SDK's client or a client that only says so in its message. */
+function isConflict(error: unknown): boolean {
+  if (error instanceof SolvaPayError) return error.status === 409
+  const message = error instanceof Error ? error.message : String(error)
+  return message.includes('409') || message.includes('already exists')
+}
+
 export class PaywallError extends Error {
   /**
    * Creates a new PaywallError instance.
@@ -213,12 +222,40 @@ export interface ProtectHandlerContext {
  */
 const EXTRA_FORWARD_KEY = '__solvapayExtra' as const
 
+/**
+ * Whether the free allowance, not a plan, allowed this call. The backend
+ * answers a call inside the allowance with the free meter's name; once the
+ * allowance is spent, a customer with a purchase is checked against the plan,
+ * which answers with the plan's meter or none. Only a free-allowed call is
+ * stamped with the free meter, which billing leaves out of paid usage.
+ */
+export function allowedByFreeLimit(
+  metadata: Pick<PaywallMetadata, 'freeLimit'>,
+  limits?: { meterName?: string } | null,
+): boolean {
+  if (!metadata.freeLimit) return false
+  return limits?.meterName?.toLowerCase() === metadata.freeLimit.meter.toLowerCase()
+}
+
+/**
+ * The meter a plan-allowed call is recorded on: the payable's own
+ * `meterName`, or `requests`. Never the free meter, which no plan counts on.
+ */
+export function paidMeterOf(
+  metadata: Pick<PaywallMetadata, 'freeLimit' | 'meterName' | 'usageType'>,
+): string {
+  const requested = metadata.meterName || metadata.usageType
+  if (!requested || requested === metadata.freeLimit?.meter) return 'requests'
+  return requested
+}
+
 function trackUsageExtra(
   metadata: PaywallMetadata,
   outcome: 'success' | 'paywall' | 'fail',
   consequence?: 'overage',
+  limits?: { meterName?: string },
 ): { meterName?: string; usageClass?: 'included' | 'overage' } | undefined {
-  if (metadata.freeLimit) {
+  if (metadata.freeLimit && allowedByFreeLimit(metadata, limits)) {
     return { meterName: metadata.freeLimit.meter }
   }
   if (outcome === 'success') {
@@ -237,6 +274,14 @@ export class SolvaPayPaywall {
   private userCustomerRefs = new Map<string, string>()
   private debug: boolean
   private limitsCache = new Map<string, LimitsCacheEntry>()
+  /**
+   * Free-meter cache key → the plan meter's key, set when the plan answered
+   * a free-limited check. The plan meter's entry is the one countdown that
+   * free-limited and paid tools on that meter share. An alias lasts one TTL
+   * from the free tool's own check, so it then asks the API again and sees a
+   * free allowance that renewed.
+   */
+  private limitsCacheAliases = new Map<string, { planKey: string; timestamp: number }>()
   private limitsCacheTTL: number
 
   constructor(
@@ -265,11 +310,13 @@ export class SolvaPayPaywall {
     if (mapped) aliases.add(mapped)
     if (!customerRef.startsWith('cus_')) aliases.add(`cus_${customerRef}`)
 
-    for (const key of [...this.limitsCache.keys()]) {
-      const [ref, prod] = key.split(':')
-      if (!ref || !aliases.has(ref)) continue
-      if (product && prod !== product) continue
-      this.limitsCache.delete(key)
+    for (const cache of [this.limitsCache, this.limitsCacheAliases]) {
+      for (const key of [...cache.keys()]) {
+        const [ref, prod] = key.split(':')
+        if (!ref || !aliases.has(ref)) continue
+        if (product && prod !== product) continue
+        cache.delete(key)
+      }
     }
   }
 
@@ -329,8 +376,13 @@ export class SolvaPayPaywall {
     }
 
     const limitsCacheKey = `${backendCustomerRef}:${product}:${usageType}`
-    const cachedLimits = this.limitsCache.get(limitsCacheKey)
+    // After the plan answered a free-limited check, count down the plan
+    // meter's entry: the one paid tools on that meter count down too.
     const now = Date.now()
+    const alias = this.limitsCacheAliases.get(limitsCacheKey)
+    const cacheKey =
+      alias && now - alias.timestamp < this.limitsCacheTTL ? alias.planKey : limitsCacheKey
+    const cachedLimits = this.limitsCache.get(cacheKey)
 
     let withinLimits: boolean
     let remaining: number
@@ -350,7 +402,7 @@ export class SolvaPayPaywall {
       if (cachedLimits.remaining > 0) {
         cachedLimits.remaining--
         if (cachedLimits.remaining <= 0) {
-          this.limitsCache.delete(limitsCacheKey)
+          this.limitsCache.delete(cacheKey)
         }
         withinLimits = true
         remaining = cachedLimits.remaining
@@ -359,12 +411,13 @@ export class SolvaPayPaywall {
         // Block one immediate follow-up request from cache, then force re-check next time.
         withinLimits = false
         remaining = 0
-        this.limitsCache.delete(limitsCacheKey)
+        this.limitsCache.delete(cacheKey)
       }
     } else {
       if (cachedLimits) {
-        this.limitsCache.delete(limitsCacheKey)
+        this.limitsCache.delete(cacheKey)
       }
+      this.limitsCacheAliases.delete(limitsCacheKey)
       const limitsCheck = await sharedLimitsFetchDeduplicator.deduplicate(
         limitsCacheKey,
         async () => {
@@ -405,13 +458,25 @@ export class SolvaPayPaywall {
         if (claimed <= limitsCheck.remaining) {
           remaining = limitsCheck.remaining - claimed
           withinLimits = true
-          this.limitsCache.set(limitsCacheKey, {
+          const entry: LimitsCacheEntry = {
             remaining,
             checkoutUrl,
             meterName: resolvedMeterName,
             timestamp: Date.now(),
             limits: limitsCheck,
-          })
+          }
+          if (metadata.freeLimit && !allowedByFreeLimit(metadata, limitsCheck)) {
+            // The plan answered: its units belong to the plan's meter. Cache
+            // them once, under that meter's key (replacing a paid tool's older
+            // entry), and point the free key at it.
+            const planKey = `${backendCustomerRef}:${product}:${
+              limitsCheck.meterName || paidMeterOf(metadata)
+            }`
+            this.limitsCache.set(planKey, entry)
+            this.limitsCacheAliases.set(limitsCacheKey, { planKey, timestamp: entry.timestamp })
+          } else {
+            this.limitsCache.set(limitsCacheKey, entry)
+          }
         } else {
           withinLimits = false
           remaining = 0
@@ -421,6 +486,32 @@ export class SolvaPayPaywall {
         // granted access past the included cap. Do not gate.
         withinLimits = true
         remaining = limitsCheck.remaining
+      }
+    }
+
+    if (!withinLimits && lastLimitsCheck?.withinLimits) {
+      // The SDK refuses on its own count (the last cached unit is used, or
+      // more parallel callers than units shared one check). The answer it
+      // counted down from allowed the call, and an allowing answer carries no
+      // checkout link, plans or usage. Ask again for the API's refusal. The
+      // verdict stays: when the API still allows (the last unit's usage not
+      // yet counted), the call is refused as before, without a link.
+      // Refusals that arrive together (the over-claimers of one shared check)
+      // share one ask, so one checkout session is created, not one each.
+      const fresh = await sharedLimitsFetchDeduplicator.deduplicate(
+        `${limitsCacheKey}:refusal`,
+        () =>
+          this.apiClient.checkLimits({
+            customerRef: backendCustomerRef,
+            productRef: product,
+            meterName: usageType,
+            includeCheckoutSession: true,
+            ...(metadata.freeLimit ? { freeAllowance: metadata.freeLimit } : {}),
+          }),
+      )
+      if (!fresh.withinLimits) {
+        lastLimitsCheck = fresh
+        checkoutUrl = fresh.checkoutUrl
       }
     }
 
@@ -463,7 +554,7 @@ export class SolvaPayPaywall {
             plan: '',
             ...(checkoutUrl !== undefined ? { checkoutUrl } : {}),
           }
-      const gate = buildPaywallGate(product, gateLimits)
+      const gate = buildPaywallGate(product, gateLimits, metadata.recoveryTools)
 
       return {
         outcome: 'gate',
@@ -514,8 +605,9 @@ export class SolvaPayPaywall {
     args: TArgs,
   ): Promise<TResult> {
     const product = this.resolveProduct(metadata)
-    const usageType =
-      metadata.freeLimit?.meter || metadata.meterName || metadata.usageType || 'requests'
+    const usageType = allowedByFreeLimit(metadata, decision.limits)
+      ? metadata.freeLimit!.meter
+      : paidMeterOf(metadata)
     const requestId = decision.requestId
     const startTime = Date.now()
 
@@ -541,7 +633,7 @@ export class SolvaPayPaywall {
         requestId,
         latencyMs,
         metadata.toolName,
-        trackUsageExtra(metadata, 'success', decision.consequence),
+        trackUsageExtra(metadata, 'success', decision.consequence, decision.limits),
       )
       return result
     } catch (error) {
@@ -561,7 +653,7 @@ export class SolvaPayPaywall {
           requestId,
           latencyMs,
           metadata.toolName,
-          trackUsageExtra(metadata, 'fail'),
+          trackUsageExtra(metadata, 'fail', undefined, decision.limits),
         )
       }
       throw error
@@ -700,24 +792,24 @@ export class SolvaPayPaywall {
 
       this.customerCreationAttempts.add(customerRef)
 
+      // The email given, else one made up from the user id (the same every
+      // time, see customer-details.ts); the name only when the API takes it.
+      const name = this.nameToSend(options?.name, externalRef || customerRef)
+      const createParams: {
+        email: string
+        name?: string
+        externalRef?: string
+        metadata: Record<string, unknown>
+      } = {
+        email: options?.email || (await madeUpEmail(externalRef || customerRef)),
+        metadata: {},
+      }
+
+      if (name) {
+        createParams.name = name
+      }
+
       try {
-        // Prepare customer creation params
-        // Use provided email/name, or fallback to auto-generated values
-        // Use a timestamp-based email to avoid conflicts with old orphaned records
-        const createParams: {
-          email: string
-          name?: string
-          externalRef?: string
-          metadata: Record<string, unknown>
-        } = {
-          email: options?.email || `${customerRef}-${Date.now()}@auto-created.local`,
-          metadata: {},
-        }
-
-        if (options?.name) {
-          createParams.name = options.name
-        }
-
         if (externalRef) {
           createParams.externalRef = externalRef
         }
@@ -794,37 +886,22 @@ export class SolvaPayPaywall {
                 emailLookupError instanceof Error ? emailLookupError.message : emailLookupError,
               )
             }
+          }
 
-            try {
-              const retryParams: {
-                email: string
-                name?: string
-                externalRef?: string
-                metadata: Record<string, unknown>
-              } = {
-                email: `${customerRef}-${Date.now()}@auto-created.local`,
-                externalRef,
-                metadata: {},
-              }
-
-              if (options?.name) {
-                retryParams.name = options.name
-              }
-
-              const retryResult = await this.apiClient.createCustomer(retryParams)
-              const retryObj = retryResult as unknown as Record<string, string>
-              const retryRef = retryObj.customerRef || retryObj.reference || customerRef
-
-              this.customerRefMapping.set(customerRef, retryRef)
-              this.log(
-                `⚠️ Retried customer creation for ${customerRef} with generated email after email conflict`,
-              )
-              return retryRef
-            } catch (retryError: unknown) {
-              console.warn(
-                `⚠️ Retry create customer with generated email failed for ${customerRef}:`,
-                retryError instanceof Error ? retryError.message : retryError,
-              )
+          // The made-up email: find the customer already holding it, or create
+          // with it when a given email was the one that conflicted.
+          if (isEmailConflict) {
+            const resolved = await this.resolveMadeUpEmail(
+              externalRef || customerRef,
+              externalRef,
+              name,
+              // Without an externalRef a second customer could not be told apart
+              // from the first: keep the conflict.
+              Boolean(options?.email && externalRef),
+            )
+            if (resolved) {
+              this.customerRefMapping.set(customerRef, resolved)
+              return resolved
             }
           }
 
@@ -881,10 +958,14 @@ export class SolvaPayPaywall {
           `Cannot create a customer for user ${userId}: the API client has no createCustomer`,
         )
       }
+      // The email given, else one made up from the user id (the same every
+      // time, see customer-details.ts); the name only when the API takes it.
+      const email = details?.email || (await madeUpEmail(userId))
+      const name = this.nameToSend(details?.name, userId)
       try {
         const created = (await this.apiClient.createCustomer({
-          email: details?.email || `${userId}-${Date.now()}@auto-created.local`,
-          ...(details?.name ? { name: details.name } : {}),
+          email,
+          ...(name ? { name } : {}),
           externalRef: userId,
           metadata: {},
         })) as unknown as Record<string, string>
@@ -894,16 +975,101 @@ export class SolvaPayPaywall {
         }
         return createdRef
       } catch (error) {
-        // Another request created this user's customer first.
         if (error instanceof SolvaPayError && error.status === 409) {
+          // Another request created this user's customer first.
           const raced = await this.findCustomerByExternalRef(userId)
           if (raced) return raced
+          // The made-up email: find the customer already holding it, or create
+          // with it when a given email was the one that conflicted.
+          const resolved = await this.resolveMadeUpEmail(
+            userId,
+            userId,
+            name,
+            Boolean(details?.email),
+          )
+          if (resolved) return resolved
         }
         throw error
       }
     })
     this.userCustomerRefs.set(userId, ref)
     return ref
+  }
+
+  /**
+   * Resolves a create conflict with the made-up email for `key` (the user id).
+   *
+   * Only the made-up email is linked this way: nobody else can claim it, while
+   * an email from a sign-in may be unverified, and linking by it would hand
+   * this user another person's customer.
+   *
+   * - `createFirst` (a given email conflicted): create with the made-up email.
+   * - A customer already holding the made-up email with no user id, or this
+   *   one, is this user's: it gets `externalRef` when it has none. A customer
+   *   made before this user was linked (`ensureCustomer` without an
+   *   externalRef, another process, an earlier run) is found this way.
+   * - One linked to another user keeps the address: create once with a
+   *   unique made-up address instead.
+   *
+   * Null when no customer holds the made-up email.
+   */
+  private async resolveMadeUpEmail(
+    key: string,
+    externalRef: string | undefined,
+    name: string | undefined,
+    createFirst: boolean,
+  ): Promise<string | null> {
+    const email = await madeUpEmail(key)
+    const create = async (address: string): Promise<string> => {
+      const created = (await this.apiClient.createCustomer!({
+        email: address,
+        ...(name ? { name } : {}),
+        ...(externalRef ? { externalRef } : {}),
+        metadata: {},
+      })) as unknown as Record<string, string>
+      const ref = created.customerRef || created.reference
+      if (!ref) throw new SolvaPayError(`Creating a customer for ${key} returned no reference`)
+      return ref
+    }
+    if (createFirst) {
+      try {
+        return await create(email)
+      } catch (error) {
+        if (!isConflict(error)) throw error
+      }
+    }
+    let holder: Awaited<ReturnType<SolvaPayClient['getCustomer']>> | null
+    try {
+      holder = await this.apiClient.getCustomer({ email })
+    } catch (error) {
+      if (error instanceof SolvaPayError && error.status === 404) return null
+      if (error instanceof Error && error.message.includes('(404)')) return null
+      throw error
+    }
+    if (!holder?.customerRef) return null
+    if (!holder.externalRef || holder.externalRef === key) {
+      if (externalRef && !holder.externalRef) {
+        if (!this.apiClient.updateCustomer) {
+          throw new SolvaPayError(
+            `Cannot link customer ${holder.customerRef} to ${externalRef}: the API client has no updateCustomer`,
+          )
+        }
+        await this.apiClient.updateCustomer(holder.customerRef, { externalRef })
+      }
+      return holder.customerRef
+    }
+    return create(await madeUpEmail(key, Date.now()))
+  }
+
+  /** The name to send for a new customer, or undefined; a name the API would refuse is left out. */
+  private nameToSend(name: string | undefined, userId: string): string | undefined {
+    const accepted = acceptedName(name)
+    if (name?.trim() && !accepted) {
+      console.warn(
+        `⚠️  Creating customer for ${userId} without a name: SolvaPay takes letters, numbers, spaces and . , ' " & / ( ) + : - (up to 100 characters)`,
+      )
+    }
+    return accepted
   }
 
   /** The customer whose externalRef is `externalRef`, or null when there is none (404). */

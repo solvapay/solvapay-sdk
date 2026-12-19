@@ -18,6 +18,11 @@ type Error struct {
 	Body    any
 
 	answer *apiAnswer // the API's failed answer, when the error is one
+
+	// refusedInput marks a value the SDK refused before sending it, which the
+	// web routes answer with 400. The client's own invalid_argument failures,
+	// such as a request it cannot build, are not marked and stay 500.
+	refusedInput bool
 }
 
 func (e *Error) Error() string {

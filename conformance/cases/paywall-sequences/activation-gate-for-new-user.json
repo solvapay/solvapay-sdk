@@ -29,7 +29,7 @@
           "path": "/v1/sdk/customers",
           "body": {
             "reference": "cus_PW01",
-            "email": "user_pw_01-1794560400000@auto-created.local",
+            "email": "user-2e19fffa6abdd6920fe68a325b8930e8@auto-created.local",
             "name": "user_pw_01"
           }
         },
@@ -74,7 +74,7 @@
           "gate": {
             "kind": "activation_required",
             "product": "prd_pw_seq",
-            "message": "Your plan needs activation. [Open checkout](https://checkout.conformance.test/confirm/1) to activate (expires in 15 minutes), or call the `account` tool with view: 'checkout'. Or call `activate_plan` with a `planRef`.",
+            "message": "Your plan needs activation. [Open checkout](https://checkout.conformance.test/confirm/1) to activate (expires in 15 minutes).",
             "checkoutUrl": "https://checkout.conformance.test/confirm/1",
             "confirmationUrl": "https://checkout.conformance.test/confirm/1",
             "productDetails": {
@@ -112,7 +112,7 @@
             "method": "POST",
             "path": "/v1/sdk/customers",
             "body": {
-              "email": "user_pw_01-1794560400000@auto-created.local",
+              "email": "user-2e19fffa6abdd6920fe68a325b8930e8@auto-created.local",
               "metadata": {},
               "externalRef": "user_pw_01"
             }

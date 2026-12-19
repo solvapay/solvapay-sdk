@@ -1,0 +1,164 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-sequences",
+  "case": "free-limit-spent-plan-allows-and-bills",
+  "description": "Once a free allowance is spent, the API checks the customer's plan and answers with the plan's meter or none (here none: an unlimited plan). That call bills: its usage carries usageClass included and no free meter. A call the free allowance allows (the API answers with the free meter) is still recorded on the free meter.",
+  "setup": {
+    "productRef": "prd_sequences"
+  },
+  "steps": [
+    {
+      "fn": "paidCall",
+      "clock": "2026-12-14T12:00:00.000Z",
+      "args": {
+        "customerRef": "cus_SEQ26",
+        "handler": "succeed",
+        "toolName": "search",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": -1,
+            "planRef": "pln_pro",
+            "purchaseRef": "pur_SEQ26"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/usages",
+          "body": {
+            "reference": "usage_1",
+            "success": true
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "ok": true
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ26",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 1,
+                "scope": "lifetime"
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/usages",
+            "body": {
+              "customerRef": "cus_SEQ26",
+              "actionType": "api_call",
+              "units": 1,
+              "outcome": "success",
+              "productRef": "prd_sequences",
+              "duration": 0,
+              "idempotencyKey": "solvapay_1797249600000_<random>:success",
+              "metadata": {
+                "action": "requests",
+                "requestId": "solvapay_1797249600000_<random>",
+                "toolName": "search",
+                "usageClass": "included"
+              },
+              "timestamp": "2026-12-14T12:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "paidCall",
+      "clock": "2026-12-14T12:00:01.000Z",
+      "args": {
+        "customerRef": "cus_SEQ27",
+        "handler": "succeed",
+        "toolName": "search",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 1,
+            "used": 0,
+            "limit": 1,
+            "meterName": "free-searches"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sdk/usages",
+          "body": {
+            "reference": "usage_2",
+            "success": true
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "ok": true
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ27",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 1,
+                "scope": "lifetime"
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/sdk/usages",
+            "body": {
+              "customerRef": "cus_SEQ27",
+              "actionType": "api_call",
+              "units": 1,
+              "outcome": "success",
+              "productRef": "prd_sequences",
+              "duration": 0,
+              "idempotencyKey": "solvapay_1797249601000_<random>:success",
+              "metadata": {
+                "action": "free-searches",
+                "requestId": "solvapay_1797249601000_<random>",
+                "toolName": "search",
+                "meterName": "free-searches"
+              },
+              "timestamp": "2026-12-14T12:00:01.000Z"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

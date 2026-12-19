@@ -1,0 +1,145 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-sequences",
+  "case": "free-limit-plan-answer-expires-for-the-free-tool",
+  "description": "After the plan answered a free-limited check, the free-limited tool counts down the plan meter's entry for one TTL from its own check. Then it asks the API again, even when a paid tool has since cached a fresh entry for that meter, so it sees a free allowance that renewed.",
+  "setup": {
+    "productRef": "prd_sequences",
+    "limitsCacheTtlMs": 10000
+  },
+  "steps": [
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:00.000Z",
+      "args": {
+        "customerRef": "cus_SEQ31",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 5,
+            "planRef": "pln_pro",
+            "meterName": "requests"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ31"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ31",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 1,
+                "scope": "lifetime"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:10.000Z",
+      "args": {
+        "customerRef": "cus_SEQ31",
+        "meter": "requests"
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 5,
+            "planRef": "pln_pro",
+            "meterName": "requests"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ31"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ31",
+              "productRef": "prd_sequences",
+              "meterName": "requests",
+              "includeCheckoutSession": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fn": "decide",
+      "clock": "2026-12-14T13:00:10.001Z",
+      "args": {
+        "customerRef": "cus_SEQ31",
+        "freeLimit": {
+          "meter": "free-searches",
+          "cap": 1,
+          "scope": "lifetime"
+        }
+      },
+      "api": [
+        {
+          "method": "POST",
+          "path": "/v1/sdk/limits",
+          "body": {
+            "withinLimits": true,
+            "remaining": 1,
+            "used": 0,
+            "limit": 1,
+            "meterName": "free-searches"
+          }
+        }
+      ],
+      "expect": {
+        "result": {
+          "outcome": "allow",
+          "customerRef": "cus_SEQ31"
+        },
+        "apiCalls": [
+          {
+            "method": "POST",
+            "path": "/v1/sdk/limits",
+            "body": {
+              "customerRef": "cus_SEQ31",
+              "productRef": "prd_sequences",
+              "meterName": "free-searches",
+              "includeCheckoutSession": true,
+              "freeAllowance": {
+                "meter": "free-searches",
+                "cap": 1,
+                "scope": "lifetime"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -32,11 +32,11 @@ async def test_sends_auth_and_parses_the_response() -> None:
 
 @respx.mock
 async def test_path_parameters_are_encoded() -> None:
-    route = respx.get(f"{BASE}/v1/sdk/customers/a%2F..%2Fb").respond(
+    route = respx.get(f"{BASE}/v1/sdk/customers/a%2Fb%20c%3Fd").respond(
         200, json={"reference": "x", "email": "a@example.com", "name": "A"}
     )
     async with client() as api:
-        await api.get_customer(reference="a/../b")
+        await api.get_customer(reference="a/b c?d")
     assert route.called
 
 
@@ -45,6 +45,54 @@ async def test_an_empty_path_parameter_fails() -> None:
         with pytest.raises(SolvaPayError) as caught:
             await api.get_customer(reference="")
     assert caught.value.code == "invalid_argument"
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        ".",
+        "..",
+        "../keys",
+        "a/../b",
+        "a\\..\\b",
+        "x/.",
+        # An upstream that decodes the path once reads these as "." or "..".
+        "%2e",
+        "%2e%2e",
+        "%2E%2e/keys",
+        ".%2e",
+        "..;x",
+        ".\t.",
+        "a/%2e\n%2e/b",
+        # After one decode, "?" and "#" end the path, leaving ".." as a step.
+        "..?x",
+        "..#x",
+        "%2e%2e?x=1",
+    ],
+)
+@respx.mock(assert_all_mocked=True)
+async def test_a_dot_piece_in_a_path_parameter_fails_before_sending(ref: str) -> None:
+    # httpx resolves "." and ".." as path steps: deleting the plan ".." used to
+    # send DELETE /v1/sdk/products/prd_1 and delete the product.
+    async with client() as api:
+        with pytest.raises(SolvaPayError) as caught:
+            await api.delete_plan(product_ref="prd_1", plan_ref=ref)
+    assert caught.value.code == "invalid_argument"
+    assert "as a path step" in str(caught.value)
+    assert not respx.calls
+
+
+@pytest.mark.parametrize("ref", ["\ud800", "a\udc00b", "..;\ud800"])
+@respx.mock(assert_all_mocked=True)
+async def test_a_lone_surrogate_in_a_path_parameter_fails_before_sending(ref: str) -> None:
+    # A JSON body can carry one ("\\ud800"), and it has no UTF-8 form to encode.
+    async with client() as api:
+        with pytest.raises(SolvaPayError) as caught:
+            await api.delete_plan(product_ref="prd_1", plan_ref=ref)
+    assert caught.value.code == "invalid_argument"
+    # The message must not echo the surrogate: a JSON response can't encode it.
+    str(caught.value).encode("utf-8")
+    assert not respx.calls
 
 
 @respx.mock

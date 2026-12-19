@@ -70,7 +70,15 @@ type Paywall struct {
 	userCustomers map[string]string
 	userLookups   map[string]*flight[string]
 	limits        map[string]*limitsEntry
+	// limitAliases maps a free-meter key to the plan meter's key, set when the
+	// plan answered a free-limited check: free-limited and paid tools on that
+	// meter count down one entry. An alias lasts one TTL from the free tool's
+	// own check, so it then asks the API again and sees a renewed allowance.
+	limitAliases  map[string]limitAlias
 	limitsFetches map[string]*limitsFetch
+	// refusalAsks shares one ask for the API's refusal between refusals on
+	// the SDK's own count that arrive together.
+	refusalAsks map[string]*flight[map[string]any]
 }
 
 // NewPaywall builds the paywall for client.
@@ -92,7 +100,9 @@ func NewPaywall(client *Client, options PaywallOptions) (*Paywall, error) {
 		userCustomers:   map[string]string{},
 		userLookups:     map[string]*flight[string]{},
 		limits:          map[string]*limitsEntry{},
+		limitAliases:    map[string]limitAlias{},
 		limitsFetches:   map[string]*limitsFetch{},
+		refusalAsks:     map[string]*flight[map[string]any]{},
 	}
 	if p.productRef == "" {
 		p.productRef = os.Getenv("SOLVAPAY_PRODUCT_REF")
@@ -114,6 +124,11 @@ type flight[T any] struct {
 	done  chan struct{}
 	value T
 	err   error
+}
+
+type limitAlias struct {
+	planKey string
+	at      time.Time
 }
 
 type limitsEntry struct {
@@ -179,6 +194,10 @@ type DecideParams struct {
 	Meter     string
 	FreeLimit *FreeLimit
 	ToolName  string
+	// RecoveryTools are the recovery tools the MCP server registers, so the
+	// gate message names only those. The SDK's MCP server sets it; nil, the
+	// message names no tool.
+	RecoveryTools *RecoveryTools
 }
 
 // Outcome is a paywall verdict.
@@ -271,7 +290,7 @@ func (p *Paywall) EnsureCustomer(ctx context.Context, customerRef string, option
 		key = customerRef
 	}
 	return p.ensureShared(ctx, p.customers, p.customerLookups, customerRef, key, func(ctx context.Context) (string, error) {
-		return p.resolveCustomer(ctx, customerRef, options)
+		return p.resolveCustomer(ctx, customerRef, options, false)
 	})
 }
 
@@ -282,12 +301,38 @@ func (p *Paywall) EnsureCustomer(ctx context.Context, customerRef string, option
 func (p *Paywall) ensureUserCustomer(ctx context.Context, userID string, options EnsureCustomerOptions) (string, error) {
 	options.ExternalRef = userID
 	return p.ensureShared(ctx, p.userCustomers, p.userLookups, userID, userID, func(ctx context.Context) (string, error) {
-		return p.resolveCustomer(ctx, userID, options)
+		return p.resolveCustomer(ctx, userID, options, true)
 	})
 }
 
 // ensureShared caches a resolved customer under cacheKey and shares one
 // in-flight resolve per lookupKey across concurrent callers.
+// askRefusal asks the API for its limits answer at a refusal on the SDK's own
+// count. Refusals that arrive together (the over-claimers of one shared check)
+// share one ask, so one checkout session is created, not one each.
+func (p *Paywall) askRefusal(ctx context.Context, key string, body map[string]any) (map[string]any, error) {
+	p.mu.Lock()
+	ask, joined := p.refusalAsks[key]
+	if !joined {
+		ask = &flight[map[string]any]{done: make(chan struct{})}
+		p.refusalAsks[key] = ask
+	}
+	p.mu.Unlock()
+	if !joined {
+		ask.value, ask.err = p.client.CheckLimits(context.WithoutCancel(ctx), body)
+		p.mu.Lock()
+		delete(p.refusalAsks, key)
+		p.mu.Unlock()
+		close(ask.done)
+	}
+	select {
+	case <-ask.done:
+		return ask.value, ask.err
+	case <-ctx.Done():
+		return nil, &Error{Code: "network_error", Message: ctx.Err().Error()}
+	}
+}
+
 func (p *Paywall) ensureShared(ctx context.Context, cache map[string]string, lookups map[string]*flight[string], cacheKey, lookupKey string, resolve func(context.Context) (string, error)) (string, error) {
 	p.mu.Lock()
 	if ref, ok := cache[cacheKey]; ok {
@@ -335,20 +380,90 @@ func (p *Paywall) findByExternalRef(ctx context.Context, externalRef string) (st
 	return customer.Reference, nil
 }
 
-func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, options EnsureCustomerOptions) (string, error) {
+// resolveMadeUpEmail resolves a create conflict with the made-up email for key
+// (the user id).
+//
+// Only the made-up email is linked this way: nobody else can claim it, while an
+// email from a sign-in may be unverified, and linking by it would hand this
+// user another person's customer.
+//
+//   - createFirst (a given email conflicted): create with the made-up email.
+//   - A customer already holding the made-up email with no user id, or this
+//     one, is this user's; it gets externalRef when there is one and it has none.
+//   - One linked to another user keeps the address: create once with a unique
+//     made-up address instead.
+//
+// "" when no customer holds the made-up email.
+func (p *Paywall) resolveMadeUpEmail(ctx context.Context, key string, body map[string]any, externalRef string, createFirst bool) (string, error) {
+	email := madeUpEmail(key)
+	create := func(address string) (string, error) {
+		attempt := map[string]any{}
+		for k, v := range body {
+			attempt[k] = v
+		}
+		attempt["email"] = address
+		created, err := p.client.CreateCustomer(ctx, attempt)
+		if err != nil {
+			return "", err
+		}
+		return created.Reference, nil
+	}
+	if createFirst {
+		ref, err := create(email)
+		var apiErr *Error
+		if err == nil || !errors.As(err, &apiErr) || apiErr.Status != 409 {
+			return ref, err
+		}
+	}
+	holder, err := p.client.GetCustomerByEmail(ctx, email)
+	if err != nil {
+		var apiErr *Error
+		if errors.As(err, &apiErr) && apiErr.Status == 404 {
+			return "", nil
+		}
+		return "", err
+	}
+	holderRef := ""
+	if holder.ExternalRef != nil {
+		holderRef = *holder.ExternalRef
+	}
+	if holderRef == "" || holderRef == key {
+		if externalRef != "" && holderRef == "" {
+			if _, err := p.client.UpdateCustomer(ctx, holder.Reference, map[string]any{"externalRef": externalRef}); err != nil {
+				return "", err
+			}
+		}
+		return holder.Reference, nil
+	}
+	return create(uniqueMadeUpEmail(key, p.now().UnixMilli()))
+}
+
+// resolveCustomer finds or creates the customer. forUser is the sign-in path
+// (ensureUserCustomer): there a given email that conflicts falls back to the
+// made-up email, since a sign-in email may be unverified and belong to someone
+// else. EnsureCustomer keeps the conflict.
+func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, options EnsureCustomerOptions, forUser bool) (string, error) {
 	if options.ExternalRef != "" {
 		found, err := p.findByExternalRef(ctx, options.ExternalRef)
 		if err != nil || found != "" {
 			return found, err
 		}
 	}
+	// The email given, else one made up from the user id (the same every time);
+	// the name only when the API takes it. See customer_details.go.
+	key := options.ExternalRef
+	if key == "" {
+		key = customerRef
+	}
 	email := options.Email
 	if email == "" {
-		email = fmt.Sprintf("%s-%d@auto-created.local", customerRef, p.now().UnixMilli())
+		email = madeUpEmail(key)
 	}
 	body := map[string]any{"email": email, "metadata": map[string]any{}}
-	if options.Name != "" {
-		body["name"] = options.Name
+	if name := acceptedName(options.Name); name != "" {
+		body["name"] = name
+	} else if strings.TrimSpace(options.Name) != "" {
+		p.logger.Warn("Creating customer without a name: SolvaPay takes letters, numbers, spaces and . , ' \" & / ( ) + : - (up to 100 characters)", "user", key)
 	}
 	if options.ExternalRef != "" {
 		body["externalRef"] = options.ExternalRef
@@ -366,6 +481,11 @@ func (p *Paywall) resolveCustomer(ctx context.Context, customerRef string, optio
 		if lookupErr != nil || found != "" {
 			return found, lookupErr
 		}
+	}
+	// The made-up email: its holder, or a create with it.
+	resolved, resolveErr := p.resolveMadeUpEmail(ctx, key, body, options.ExternalRef, forUser && options.Email != "")
+	if resolveErr != nil || resolved != "" {
+		return resolved, resolveErr
 	}
 	return "", &Error{
 		Code:    "customer_conflict",
@@ -390,33 +510,50 @@ func (p *Paywall) InvalidateLimits(customerRef, product string) {
 	if !strings.HasPrefix(customerRef, "cus_") {
 		aliases["cus_"+customerRef] = true
 	}
-	for key := range p.limits {
+	matches := func(key string) bool {
 		ref, rest, _ := strings.Cut(key, ":")
 		keyProduct, _, _ := strings.Cut(rest, ":")
-		if aliases[ref] && (product == "" || keyProduct == product) {
+		return aliases[ref] && (product == "" || keyProduct == product)
+	}
+	for key := range p.limits {
+		if matches(key) {
 			delete(p.limits, key)
+		}
+	}
+	for key := range p.limitAliases {
+		if matches(key) {
+			delete(p.limitAliases, key)
 		}
 	}
 }
 
 // claimLimits answers whether this caller may use a unit, from the cache or
 // one limits check shared with every caller that arrives while it runs.
-func (p *Paywall) claimLimits(ctx context.Context, key string, body map[string]any) (map[string]any, bool, error) {
+// keyPrefix is the customer and product part of key; meter is the payable's
+// own meter, which a plan answer with no meter counts down.
+func (p *Paywall) claimLimits(ctx context.Context, key, keyPrefix string, body map[string]any, freeLimit *FreeLimit, meter string) (map[string]any, bool, error) {
 	p.mu.Lock()
-	if cached, ok := p.limits[key]; ok && p.now().Sub(cached.at) < p.ttl {
+	// After the plan answered a free-limited check, count down the plan
+	// meter's entry: the one paid tools on that meter count down too.
+	cacheKey := key
+	if alias, ok := p.limitAliases[key]; ok && p.now().Sub(alias.at) < p.ttl {
+		cacheKey = alias.planKey
+	}
+	if cached, ok := p.limits[cacheKey]; ok && p.now().Sub(cached.at) < p.ttl {
 		defer p.mu.Unlock()
 		if cached.remaining > 0 {
 			cached.remaining--
 			if cached.remaining <= 0 {
-				delete(p.limits, key)
+				delete(p.limits, cacheKey)
 			}
 			return cached.limits, true, nil
 		}
 		// The last unit was used: block one call from the cache, then re-check.
-		delete(p.limits, key)
+		delete(p.limits, cacheKey)
 		return cached.limits, false, nil
 	}
-	delete(p.limits, key)
+	delete(p.limits, cacheKey)
+	delete(p.limitAliases, key)
 	fetch, joined := p.limitsFetches[key]
 	if !joined {
 		fetch = &limitsFetch{flight: flight[map[string]any]{done: make(chan struct{})}}
@@ -435,7 +572,21 @@ func (p *Paywall) claimLimits(ctx context.Context, key string, body map[string]a
 		// did not claim are counted down from the cache.
 		if err == nil && limits["withinLimits"] == true {
 			if remaining := limits["remaining"].(float64); remaining > 0 {
-				p.limits[key] = &limitsEntry{remaining: max(remaining-float64(fetch.claimed), 0), at: p.now(), limits: limits}
+				entry := &limitsEntry{remaining: max(remaining-float64(fetch.claimed), 0), at: p.now(), limits: limits}
+				switch {
+				case freeLimit != nil && !allowedByFreeLimit(freeLimit, limits):
+					// The plan answered: its units belong to the plan's meter.
+					// Cache them once, under that meter's key (replacing a paid
+					// tool's older entry), and point the free key at it.
+					planMeter := paidMeterOf(meter, freeLimit)
+					if name := jsGet(limits, "meterName"); jsTruthy(name) {
+						planMeter = jsString(name)
+					}
+					p.limits[keyPrefix+planMeter] = entry
+					p.limitAliases[key] = limitAlias{planKey: keyPrefix + planMeter, at: entry.at}
+				default:
+					p.limits[key] = entry
+				}
 			}
 		}
 		p.mu.Unlock()
@@ -482,6 +633,26 @@ func freeMeterName(freeLimit *FreeLimit) string {
 	return freeLimit.Meter
 }
 
+// allowedByFreeLimit says whether the free allowance, not a plan, allowed a
+// call. The API answers a call inside the allowance with the free meter; once
+// the allowance is spent, a customer with a purchase is checked against the
+// plan, which answers with the plan's meter or none, and that call bills.
+func allowedByFreeLimit(freeLimit *FreeLimit, limits map[string]any) bool {
+	if freeLimit == nil {
+		return false
+	}
+	name := jsGet(limits, "meterName")
+	return jsTruthy(name) && strings.EqualFold(jsString(name), freeLimit.Meter)
+}
+
+// paidMeterOf is the meter a plan-allowed call is recorded on: never the free one.
+func paidMeterOf(meter string, freeLimit *FreeLimit) string {
+	if meter == "" || (freeLimit != nil && strings.EqualFold(meter, freeLimit.Meter)) {
+		return "requests"
+	}
+	return meter
+}
+
 func actionOf(limits map[string]any, usageType string) string {
 	if name := jsGet(limits, "meterName"); jsTruthy(name) {
 		return jsString(name)
@@ -518,7 +689,8 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 	if err != nil {
 		return Decision{}, err
 	}
-	key := backendRef + ":" + product + ":" + usageType
+	keyPrefix := backendRef + ":" + product + ":"
+	key := keyPrefix + usageType
 	body := map[string]any{
 		"customerRef":            backendRef,
 		"productRef":             product,
@@ -528,16 +700,32 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 	if freeLimit != nil {
 		body["freeAllowance"] = freeLimit.wire()
 	}
-	limits, within, err := p.claimLimits(ctx, key, body)
+	limits, within, err := p.claimLimits(ctx, key, keyPrefix, body, freeLimit, params.Meter)
 	if err != nil {
 		return Decision{}, err
 	}
 
 	if !within {
+		action := actionOf(limits, usageType)
+		if jsTruthy(limits["withinLimits"]) {
+			// Refused on our own count (the last cached unit is used, or more
+			// parallel callers than units shared one check). The answer we
+			// counted down from allowed the call, and an allowing answer has
+			// no checkout link, plans or usage: ask the API for its refusal.
+			// When it still allows (the last call's usage not yet counted),
+			// the call stays refused, without a link.
+			fresh, err := p.askRefusal(ctx, key, body)
+			if err != nil {
+				return Decision{}, err
+			}
+			if !jsTruthy(fresh["withinLimits"]) {
+				limits = fresh
+			}
+		}
 		p.TrackUsage(ctx, UsageEvent{
 			CustomerRef: backendRef,
 			Product:     product,
-			Action:      actionOf(limits, usageType),
+			Action:      action,
 			Outcome:     "paywall",
 			RequestID:   requestID,
 			Duration:    p.now().Sub(started),
@@ -558,7 +746,7 @@ func (p *Paywall) Decide(ctx context.Context, params DecideParams) (Decision, er
 			CustomerRef: backendRef,
 			RequestID:   requestID,
 			Limits:      limits,
-			Gate:        BuildPaywallGate(product, gateLimits),
+			Gate:        buildPaywallGate(product, gateLimits, params.RecoveryTools),
 		}, nil
 	}
 	decision := Decision{Outcome: OutcomeAllow, CustomerRef: backendRef, RequestID: requestID, Limits: limits}
@@ -596,13 +784,20 @@ func (p *Paywall) RunAllow(ctx context.Context, decision Decision, params RunPar
 		}
 		freeLimit = &normalised
 	}
+	free := allowedByFreeLimit(freeLimit, decision.Limits)
+	usageType := paidMeterOf(params.Meter, freeLimit)
+	meterName := ""
+	if free {
+		usageType = freeLimit.Meter
+		meterName = freeLimit.Meter
+	}
 	event := UsageEvent{
 		CustomerRef: decision.CustomerRef,
 		Product:     product,
-		Action:      actionOf(decision.Limits, meterOf(params.Meter, freeLimit)),
+		Action:      actionOf(decision.Limits, usageType),
 		RequestID:   decision.RequestID,
 		ToolName:    params.ToolName,
-		MeterName:   freeMeterName(freeLimit),
+		MeterName:   meterName,
 	}
 	started := p.now()
 	finished := false
@@ -632,7 +827,7 @@ func (p *Paywall) RunAllow(ctx context.Context, decision Decision, params RunPar
 		return err
 	}
 	event.Outcome = "success"
-	if freeLimit == nil {
+	if !free {
 		event.UsageClass = "included"
 		if decision.Consequence == "overage" {
 			event.UsageClass = "overage"

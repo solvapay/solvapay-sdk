@@ -96,6 +96,23 @@ describe('payable.gate()', () => {
       expect(result.content.kind).toBe('payment_required')
       expect(result.content.product).toBe('prd_chat')
       expect(result.content.checkoutUrl).toBe('https://example.com/checkout')
+      // No recovery tools passed: the text names none and carries the link.
+      expect(result.content.message).not.toMatch(/`account`|activate_plan/)
+      expect(result.content.message).toContain('(https://example.com/checkout)')
+    })
+
+    it('names the account tool when the payable says the server registers it', async () => {
+      const payable = solvaPay.payable({
+        productRef: 'prd_chat',
+        recoveryTools: { views: ['checkout', 'account', 'topup'], activatePlan: true },
+      })
+      const req = new Request('http://localhost/api/chat', {
+        method: 'POST',
+        headers: { 'x-customer-ref': 'anon_abc' },
+      })
+
+      const result = await payable.gate(req)
+      if (result.kind !== 'paywall') throw new Error('expected paywall')
       expect(result.content.message).toMatch(/`account`/)
       expect(result.content.message).toMatch(/view:\s*'checkout'/)
     })

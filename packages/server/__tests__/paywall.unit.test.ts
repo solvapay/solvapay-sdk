@@ -143,7 +143,7 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       expect(mockApiClient.trackUsageCalls[0].outcome).toBe('paywall')
     })
 
-    it('produces an actionable payment_required message naming a recovery tool', async () => {
+    it('produces an actionable payment_required message with the checkout link', async () => {
       mockApiClient.shouldBlock = true
       const handler = vi.fn()
       const payable = solvaPay.payable({ product: 'test' })
@@ -163,8 +163,8 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       // `checkoutUrl` for terminal-first hosts.
       expect(sc.message).not.toMatch(/Remaining:\s*0/)
       expect(sc.message).not.toMatch(/below/i)
-      expect(sc.message).toMatch(/`account`/)
-      expect(sc.message).toMatch(/view:\s*'checkout'/)
+      // No recovery tools passed: the text names none and carries the link.
+      expect(sc.message).not.toMatch(/`account`|activate_plan/)
       expect(sc.message).toContain('https://example.com/checkout')
     })
 
@@ -1024,15 +1024,16 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       await protectedHandler({ auth: { customer_ref: 'cus_last_unit_user' } })
       expect(checkLimitsSpy).toHaveBeenCalledTimes(1)
 
-      // Call 2: no API call; request is denied from cached zero-remaining state
+      // Call 2: denied from the cached zero-remaining state; the refusal asks
+      // the API for its link, and stays a refusal when the API still allows
       await expect(
         protectedHandler({ auth: { customer_ref: 'cus_last_unit_user' } }),
       ).rejects.toBeInstanceOf(PaywallError)
-      expect(checkLimitsSpy).toHaveBeenCalledTimes(1)
+      expect(checkLimitsSpy).toHaveBeenCalledTimes(2)
 
       // Call 3: cached zero entry was consumed; next request re-checks limits via API
       await protectedHandler({ auth: { customer_ref: 'cus_last_unit_user' } })
-      expect(checkLimitsSpy).toHaveBeenCalledTimes(2)
+      expect(checkLimitsSpy).toHaveBeenCalledTimes(3)
     })
 
     it('should expire cache after TTL', async () => {
@@ -1104,7 +1105,8 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       await expect(second).resolves.toEqual({ success: true })
       await expect(third).resolves.toEqual({ success: true })
       await expect(fourth).rejects.toBeInstanceOf(PaywallError)
-      expect(checkLimitsSpy).toHaveBeenCalledTimes(1)
+      // One shared check, and one more for the fourth caller's refusal.
+      expect(checkLimitsSpy).toHaveBeenCalledTimes(2)
       expect(handler).toHaveBeenCalledTimes(3)
     })
 
@@ -1248,8 +1250,7 @@ describe('Paywall Unit Tests - Mocked Backend', () => {
       // Text-only paywall: message names the recovery viewer (`account`
       // with view: 'checkout' by default when no active plan resolves)
       // and inlines the URL for terminal-first hosts.
-      expect(decision.gate.message).toMatch(/`account`/)
-      expect(decision.gate.message).toMatch(/view:\s*'checkout'/)
+      expect(decision.gate.message).not.toMatch(/`account`|activate_plan/)
       expect(decision.gate.message).toContain('https://example.com/checkout')
       expect(decision.customerRef).toBe('cus_decide_blocked')
       // decide() emits the paywall-outcome usage event so observability

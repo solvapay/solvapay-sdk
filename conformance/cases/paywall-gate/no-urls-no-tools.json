@@ -1,0 +1,29 @@
+{
+  "$schema": "../../case.schema.json",
+  "suite": "paywall-gate",
+  "case": "no-urls-no-tools",
+  "description": "With no recovery tools (a merchant's own MCP server), a limit gate with no link names no tool.",
+  "input": {
+    "fn": "buildPaywallGate",
+    "args": {
+      "productRef": "prd_x",
+      "limits": {
+        "withinLimits": false,
+        "remaining": 0,
+        "plan": "free"
+      }
+    }
+  },
+  "expect": {
+    "result": {
+      "kind": "payment_required",
+      "product": "prd_x",
+      "checkoutUrl": "",
+      "message": "You've reached the included usage for this period. No checkout link came with this refusal.",
+      "planRef": "free",
+      "reason": "limit_reached",
+      "nextAction": "checkout",
+      "remainingCalls": 0
+    }
+  }
+}

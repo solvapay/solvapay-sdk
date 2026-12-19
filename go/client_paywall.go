@@ -43,6 +43,25 @@ func (c *Client) GetCustomerByExternalRef(ctx context.Context, externalRef strin
 	return decodeCustomer(raw)
 }
 
+// GetCustomerByEmail finds a customer by email (GET /v1/sdk/customers?email=…).
+// A missing customer is an *Error with Status 404.
+func (c *Client) GetCustomerByEmail(ctx context.Context, email string) (api.CustomerResponse, error) {
+	raw, err := c.Request(ctx, http.MethodGet, "/v1/sdk/customers", url.Values{"email": {email}}, nil, nil)
+	if err != nil {
+		return api.CustomerResponse{}, err
+	}
+	return decodeCustomer(raw)
+}
+
+// UpdateCustomer updates a customer (PATCH /v1/sdk/customers/{reference}).
+func (c *Client) UpdateCustomer(ctx context.Context, reference string, body map[string]any) (api.CustomerResponse, error) {
+	raw, err := c.Request(ctx, http.MethodPatch, "/v1/sdk/customers/"+url.PathEscape(reference), nil, nil, body)
+	if err != nil {
+		return api.CustomerResponse{}, err
+	}
+	return decodeCustomer(raw)
+}
+
 // CreateCustomer creates a customer (POST /v1/sdk/customers).
 func (c *Client) CreateCustomer(ctx context.Context, body map[string]any) (api.CustomerResponse, error) {
 	raw, err := c.Request(ctx, http.MethodPost, "/v1/sdk/customers", nil, nil, body)

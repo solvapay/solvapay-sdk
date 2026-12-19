@@ -22,6 +22,10 @@
             "freeUnits": 3
           }
         ]
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

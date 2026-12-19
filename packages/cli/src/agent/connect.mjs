@@ -97,7 +97,7 @@ const REQUEST_FLAGS = {
 
 /**
  * `connect <merchant> --client <host>`, run until it says connected. The
- * merchant is its launch name in the catalog (`opper`) or its `prov_…`
+ * merchant is its launch name in the catalog (`acme`) or its `prov_…`
  * reference; the printed re-run keeps whichever the agent used. With
  * nothing waiting it asks the owner and prints where they approve; with a
  * request waiting it waits for their answer and, once approved, saves the key

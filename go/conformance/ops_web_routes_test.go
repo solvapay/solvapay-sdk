@@ -70,7 +70,10 @@ type webAPI struct {
 }
 
 func (a *webAPI) RoundTrip(r *http.Request) (*http.Response, error) {
-	call := map[string]any{"method": r.Method, "path": r.URL.Path}
+	// The path as sent, still percent-encoded, as TypeScript's url.pathname:
+	// URL.Path decodes it, so an encoded "/" would look like a separator.
+	path := r.URL.EscapedPath()
+	call := map[string]any{"method": r.Method, "path": path}
 	if r.URL.RawQuery != "" {
 		call["query"] = r.URL.RawQuery
 	}
@@ -92,7 +95,7 @@ func (a *webAPI) RoundTrip(r *http.Request) (*http.Response, error) {
 	defer a.mu.Unlock()
 	a.calls = append(a.calls, call)
 	for i, exchange := range a.pending {
-		if exchange.Method != r.Method || exchange.Path != r.URL.Path {
+		if exchange.Method != r.Method || exchange.Path != path {
 			continue
 		}
 		a.pending = append(a.pending[:i:i], a.pending[i+1:]...)
@@ -115,8 +118,8 @@ func (a *webAPI) RoundTrip(r *http.Request) (*http.Response, error) {
 			Request:    r,
 		}, nil
 	}
-	a.t.Errorf("Unexpected API call: %s %s", r.Method, r.URL.Path)
-	return nil, fmt.Errorf("unexpected API call: %s %s", r.Method, r.URL.Path)
+	a.t.Errorf("Unexpected API call: %s %s", r.Method, path)
+	return nil, fmt.Errorf("unexpected API call: %s %s", r.Method, path)
 }
 
 func webParsed(text []byte) (any, error) {

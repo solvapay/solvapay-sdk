@@ -52,7 +52,7 @@
             "method": "POST",
             "path": "/v1/sdk/customers",
             "body": {
-              "email": "user_ec_1-1794484800000@auto-created.local",
+              "email": "user-07608fe81bfb057d0bfb049606bae3f5@auto-created.local",
               "metadata": {},
               "externalRef": "user_ec_1"
             }
@@ -83,7 +83,7 @@
           "path": "/v1/sdk/customers",
           "body": {
             "reference": "cus_EC04",
-            "email": "user_ec_1-1794484801000@auto-created.local",
+            "email": "user-07608fe81bfb057d0bfb049606bae3f5@auto-created.local",
             "name": "user_ec_1",
             "externalRef": "user_ec_1"
           }
@@ -103,7 +103,7 @@
             "method": "POST",
             "path": "/v1/sdk/customers",
             "body": {
-              "email": "user_ec_1-1794484801000@auto-created.local",
+              "email": "user-07608fe81bfb057d0bfb049606bae3f5@auto-created.local",
               "metadata": {},
               "externalRef": "user_ec_1"
             }

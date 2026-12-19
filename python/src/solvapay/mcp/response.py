@@ -15,7 +15,7 @@ from typing import Any, Literal
 from mcp.types import CallToolResult, EmbeddedResource, TextContent, TextResourceContents
 
 from .._js import UNDEFINED, get
-from ..paywall import PaywallStateKind, build_nudge_message, credit_signals
+from ..paywall import PaywallStateKind, RecoveryTools, build_nudge_message, credit_signals
 from ..paywall.decide import FreeLimit, PaywallError
 
 Json = dict[str, Any]
@@ -58,6 +58,7 @@ class ResponseResult:
     data_in_text: bool
     emitted: list[Json]
     limits: Json | None
+    recovery_tools: RecoveryTools | None = None
 
 
 def _snapshot(
@@ -92,8 +93,10 @@ class ResponseContext:
         product: str,
         check_limits: Callable[[Json], Awaitable[Json]],
         free_limit: FreeLimit | None = None,
+        recovery_tools: RecoveryTools | None = None,
     ) -> None:
         self._limits = limits
+        self._recovery_tools = recovery_tools
         self._emitted: list[Json] = []
         self.product: Json = {"reference": product, "name": product}
         plan_ref = get(limits, "planRef")
@@ -128,6 +131,7 @@ class ResponseContext:
             data_in_text=data_in_text,
             emitted=list(self._emitted),
             limits=self._limits,
+            recovery_tools=self._recovery_tools,
         )
 
     def gate(self, reason: str | None = None) -> None:
@@ -201,7 +205,9 @@ def unwrap(result: ResponseResult) -> CallToolResult:
             if result.nudge.kind == "low-balance" and credit_based
             else "upgrade_required"
         )
-        nudge_text = result.nudge.message or build_nudge_message(fallback, result.limits)
+        nudge_text = result.nudge.message or build_nudge_message(
+            fallback, result.limits, result.recovery_tools
+        )
         primary = f"{base_text}\n\n{nudge_text}" if base_text else nudge_text
 
     content: list[Any] = [*result.emitted, TextContent(type="text", text=primary)]

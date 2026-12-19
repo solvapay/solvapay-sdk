@@ -32,7 +32,13 @@ import type {
 } from './types'
 import type { components } from './types/generated'
 import { createSolvaPayClient } from './client'
-import { PaywallError, SolvaPayPaywall, paywallErrorToClientPayload } from './paywall'
+import {
+  PaywallError,
+  SolvaPayPaywall,
+  allowedByFreeLimit,
+  paidMeterOf,
+  paywallErrorToClientPayload,
+} from './paywall'
 import { HttpAdapter, NextAdapter, McpAdapter, createAdapterHandler } from './adapters'
 import { SolvaPayError, getSolvaPayConfig } from '@solvapay/core'
 import { requireProductRef, resolveProductRef } from './resolve-product-ref'
@@ -613,6 +619,8 @@ export interface SolvaPay {
    * @param params - Customer lookup parameters
    * @param params.customerRef - Optional customer reference (SolvaPay ID)
    * @param params.externalRef - Optional external reference (e.g., Supabase ID)
+   * @param params.principalRef - Optional SolvaPay account's pairwise reference at your
+   *   business (`ppl_…`, the `principal` an agent's token carries)
    * @returns Customer details with purchases and metadata
    *
    * @example
@@ -626,11 +634,17 @@ export interface SolvaPay {
    * const customer = await solvaPay.getCustomer({
    *   externalRef: 'user_123'
    * });
+   *
+   * // Lookup an agent's account by its principal
+   * const customer = await solvaPay.getCustomer({
+   *   principalRef: agent.principalRef
+   * });
    * ```
    */
   getCustomer(params: {
     customerRef?: string
     externalRef?: string
+    principalRef?: string
   }): Promise<CustomerResponseMapped>
 
   /**
@@ -1042,14 +1056,16 @@ export function createSolvaPay(config?: CreateSolvaPayConfig): SolvaPay {
     payable(options: PayableOptions = {}): PayableFunction {
       const product = resolveProductRef(options.productRef || options.product)
 
-      const usageType =
-        options.freeLimit?.meter || options.meterName || options.usageType || 'requests'
+      // The payable's own meter. With a `freeLimit`, `decide()` checks the
+      // free meter instead, and a call the plan allows bills on this one.
+      const meterName = options.meterName || options.usageType || 'requests'
       const metadata = {
         product,
-        meterName: usageType,
-        usageType,
+        meterName,
+        usageType: meterName,
         ...(options.toolName ? { toolName: options.toolName } : {}),
         ...(options.freeLimit ? { freeLimit: options.freeLimit } : {}),
+        ...(options.recoveryTools ? { recoveryTools: options.recoveryTools } : {}),
       }
 
       return {
@@ -1158,11 +1174,12 @@ export function createSolvaPay(config?: CreateSolvaPayConfig): SolvaPay {
           const productRef = requireProductRef(
             decideMetadata.product || metadata.product || product,
           )
+          // A plan-allowed call on a free-limited tool bills on the plan's
+          // meter; only a call the free allowance allowed is free.
+          const isFree = allowedByFreeLimit(decideMetadata, decision.limits)
           const meterName =
             decision.limits.meterName ||
-            decideMetadata.meterName ||
-            decideMetadata.usageType ||
-            'requests'
+            (isFree ? decideMetadata.freeLimit!.meter : paidMeterOf(decideMetadata))
           const customerRef = decision.customerRef
           const ctx = gateOptions.ctx
 
@@ -1186,7 +1203,6 @@ export function createSolvaPay(config?: CreateSolvaPayConfig): SolvaPay {
                     error: opts.error instanceof Error ? opts.error.message : String(opts.error),
                   }
                 : {}
-            const isFree = Boolean(decideMetadata.freeLimit)
             const usageClass =
               !isFree && outcome === 'success'
                 ? decision.consequence === 'overage'

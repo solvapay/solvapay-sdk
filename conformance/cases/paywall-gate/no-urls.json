@@ -11,6 +11,10 @@
         "withinLimits": false,
         "remaining": 0,
         "plan": "free"
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },

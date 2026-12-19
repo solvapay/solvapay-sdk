@@ -17,7 +17,7 @@ import {
   type SolvaPayToolAnnotations,
   type SolvaPayToolIcon,
 } from '@solvapay/mcp-core'
-import type { SolvaPay } from '@solvapay/server'
+import type { RecoveryTools, SolvaPay } from '@solvapay/server'
 import { PaywallStructuredContentSchema } from '@solvapay/server'
 import { registerAppTool } from './internal/extAppsServer'
 
@@ -71,6 +71,11 @@ export interface RegisterPayableToolOptions<
   meta?: Record<string, unknown>
   annotations?: SolvaPayToolAnnotations
   icons?: SolvaPayToolIcon[]
+  /**
+   * The recovery tools the server registers, so refusal text names only
+   * those. `createSolvaPayMcpServer` sets it; unset, the text names no tool.
+   */
+  recoveryTools?: RecoveryTools
 }
 
 export function registerPayableTool<
@@ -94,11 +99,18 @@ export function registerPayableTool<
     meta,
     annotations,
     icons,
+    recoveryTools,
   } = options
 
   const protectedHandler = buildPayableHandler(
     solvaPay,
-    { product, buildBootstrap, getCustomerRef, toolName: name },
+    {
+      product,
+      buildBootstrap,
+      getCustomerRef,
+      toolName: name,
+      ...(recoveryTools ? { recoveryTools } : {}),
+    },
     handler as unknown as Parameters<typeof buildPayableHandler>[2],
   )
 
@@ -128,7 +140,10 @@ export function registerPayableTool<
       ? z.union([outputSchema, PaywallStructuredContentSchema])
       : undefined
 
-  const accountHint = 'Paid tool — call `account` for current balance and cost per call.'
+  // Names the `account` tool only when the server registers its account view.
+  const accountHint = recoveryTools?.views?.includes('account')
+    ? 'Paid tool — call `account` for current balance and cost per call.'
+    : 'Paid tool.'
   const descriptionWithHint = description
     ? `${description.replace(/\s+$/, '')} ${accountHint}`
     : accountHint

@@ -79,7 +79,7 @@ func main() {
 | Field | Meaning |
 | --- | --- |
 | `Handler` | Answers one allowed call. Required. |
-| `Description`, `Title` | Shown to the model and the customer. The SDK appends a line telling the model to call `account` for balance and cost per call. |
+| `Description`, `Title` | Shown to the model and the customer. The SDK appends a line telling the model to call `account` for balance and cost per call ("Paid tool." when `Views` leaves out the account view). |
 | `InputSchema` | The arguments' JSON Schema, with `type: object`: a `map[string]any`, a `json.RawMessage` or a `*jsonschema.Schema`. Calls are checked against it before your handler runs. `nil` means no arguments. |
 | `Annotations` | Behaviour hints. Paid tools default to read-only and open-world; set a hint with `solvapay.Hint(false)` to override it. |
 | `Meta` | Extra `_meta` for the tool. |

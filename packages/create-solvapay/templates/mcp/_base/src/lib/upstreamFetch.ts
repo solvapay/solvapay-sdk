@@ -150,3 +150,34 @@ export async function upstreamFetchJson<T = unknown>(
     })
   }
 }
+
+/**
+ * Encodes one path parameter value for a generated tool's upstream URL.
+ *
+ * `encodeURIComponent` turns `/`, `?`, `#` and `%` into escapes, so the
+ * value stays inside its own path segment and can't add a query string.
+ * It leaves `.` alone, and the URL parser reads a segment of `.` or `..`
+ * as "this folder" or "the parent folder". Some upstreams, or proxies in
+ * front of them, decode the path once before resolving those segments, so
+ * a value is refused when any of its pieces, split on `/` and `\`, is `.`
+ * or `..` written plainly or with `%2e` (`%2e%2e`, `.%2E`), with tabs or
+ * newlines inside (the URL parser drops them), or followed by `;` (`..;`,
+ * which some servers also read as `..`), `?` or `#`, which end the path
+ * once decoded. This covers one decode, not two. An empty value, which would drop the segment, is
+ * refused too.
+ */
+export function pathSegment(value: unknown): string {
+  const text = String(value)
+  if (text === '' || text.split(/[\\/]/).some(isDotPiece)) {
+    throw new Error(`Invalid path parameter value: ${JSON.stringify(text)}`)
+  }
+  return encodeURIComponent(text)
+}
+
+function isDotPiece(piece: string): boolean {
+  const plain = piece
+    .replace(/[\t\n\r]/g, '')
+    .replace(/%2e/gi, '.')
+    .replace(/[;?#][\s\S]*$/, '')
+  return plain === '.' || plain === '..'
+}

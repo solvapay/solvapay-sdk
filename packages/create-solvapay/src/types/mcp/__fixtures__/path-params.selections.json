@@ -1,0 +1,7 @@
+{
+  "workerName": "path-params-smoke",
+  "mcpPublicBaseUrl": "http://localhost:8787",
+  "upstreamAuth": { "kind": "none" },
+  "mode": "one-to-one",
+  "operations": [{ "operationId": "getItem", "tier": "free" }]
+}

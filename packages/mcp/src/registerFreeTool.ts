@@ -21,7 +21,7 @@ import {
   type SolvaPayToolAnnotations,
   type SolvaPayToolIcon,
 } from '@solvapay/mcp-core'
-import type { FreeLimit, SolvaPay } from '@solvapay/server'
+import type { FreeLimit, RecoveryTools, SolvaPay } from '@solvapay/server'
 import { PaywallStructuredContentSchema } from '@solvapay/server'
 import {
   type InferHandlerArgs,
@@ -63,11 +63,15 @@ export function freeLimitsAgree(a: FreeLimit, b: FreeLimit): boolean {
   return a.meter === b.meter && a.cap === b.cap && a.scope === b.scope && a.windowDays === b.windowDays
 }
 
-export function freeToolDescriptionSuffix(limit: FreeLimit, sharedWith: string[] = []): string {
+export function freeToolDescriptionSuffix(
+  limit: FreeLimit,
+  sharedWith: string[] = [],
+  tools?: RecoveryTools,
+): string {
   const window = limit.scope === 'lifetime' ? 'lifetime' : `${limit.windowDays} days`
-  const base =
-    `Free tool — ${limit.cap} calls per ${window}, then a plan is required. ` +
-    'Call `account` for remaining usage.'
+  // Names the `account` tool only when the server registers its account view.
+  const usage = tools?.views?.includes('account') ? ' Call `account` for remaining usage.' : ''
+  const base = `Free tool — ${limit.cap} calls per ${window}, then a plan is required.${usage}`
   if (sharedWith.length === 0) return base
   const names = sharedWith.map(name => `\`${name}\``).join(', ')
   return `${base} Shares a free allowance with ${names}.`
@@ -95,6 +99,11 @@ export interface RegisterFreeToolOptions<
   icons?: SolvaPayToolIcon[]
   /** Other tools already registered on this meter — used in the description suffix. */
   sharedWith?: string[]
+  /**
+   * The recovery tools the server registers, so refusal and description text
+   * names only those. `createSolvaPayMcpServer` sets it; unset, none is named.
+   */
+  recoveryTools?: RecoveryTools
 }
 
 export function registerFreeTool<
@@ -119,13 +128,21 @@ export function registerFreeTool<
     annotations,
     icons,
     sharedWith,
+    recoveryTools,
   } = options
 
   const freeLimit = normalizeFreeLimit(options.limit)
 
   const protectedHandler = buildPayableHandler(
     solvaPay,
-    { product, buildBootstrap, getCustomerRef, toolName: name, freeLimit },
+    {
+      product,
+      buildBootstrap,
+      getCustomerRef,
+      toolName: name,
+      freeLimit,
+      ...(recoveryTools ? { recoveryTools } : {}),
+    },
     handler as unknown as Parameters<typeof buildPayableHandler>[2],
   )
 
@@ -153,7 +170,7 @@ export function registerFreeTool<
       ? z.union([outputSchema, PaywallStructuredContentSchema])
       : undefined
 
-  const accountHint = freeToolDescriptionSuffix(freeLimit, sharedWith)
+  const accountHint = freeToolDescriptionSuffix(freeLimit, sharedWith, recoveryTools)
   const descriptionWithHint = description
     ? `${description.replace(/\s+$/, '')} ${accountHint}`
     : accountHint

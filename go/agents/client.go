@@ -155,7 +155,7 @@ type VerifiedAgentKey struct {
 type UsageReport struct {
 	ReportID    string `json:"reportId"`
 	CustomerRef string `json:"customerRef"`
-	// Source is where the merchant read its usage, for example opper:/v2/analytics/usage.
+	// Source is where the merchant read its usage, for example acme:/v2/analytics/usage.
 	Source string `json:"source"`
 	// Window is ISO 8601, [from, to), in decision times.
 	Window struct {

@@ -31,10 +31,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal, TypeVar
 
+from solvapay._customer_details import made_up_email, name_to_send, resolve_made_up_email
+
 from .._js import get, truthy
 from ..client import AsyncApiClient
 from ..errors import SolvaPayError
 from .gate import build_paywall_gate
+from .state import RecoveryTools
 
 logger = logging.getLogger("solvapay")
 
@@ -80,6 +83,19 @@ class FreeLimit:
         if self.window_days is not None:
             out["windowDays"] = self.window_days
         return out
+
+
+def _allowed_by_free_limit(free_limit: FreeLimit, limits: Json | None) -> bool:
+    """Whether the free allowance, not a plan, allowed the call."""
+    meter = get(limits, "meterName") if limits else None
+    return isinstance(meter, str) and meter.lower() == free_limit.meter.lower()
+
+
+def _paid_meter(meter: str | None, free_limit: FreeLimit | None) -> str:
+    """The meter a plan-allowed call is recorded on: never the free one."""
+    if not meter or (free_limit is not None and meter == free_limit.meter):
+        return "requests"
+    return meter
 
 
 @dataclass
@@ -139,8 +155,14 @@ class Paywall:
         self._customers: dict[str, str] = {}
         self._customer_lookups: dict[str, asyncio.Future[str]] = {}
         self._limits: dict[str, _CacheEntry] = {}
+        # Free-meter key -> (the plan meter's key, when), set when the plan
+        # answered a free-limited check: free-limited and paid tools share that
+        # countdown. An alias lasts one TTL from the free tool's own check, so it
+        # then asks the API again and sees a free allowance that renewed.
+        self._limit_aliases: dict[str, tuple[str, float]] = {}
         self._limits_fetches: dict[str, asyncio.Future[Json]] = {}
         self._claims: dict[str, int] = {}
+        self._refusal_asks: dict[str, asyncio.Future[Json]] = {}
 
     # Customers ---------------------------------------------------------------
 
@@ -178,6 +200,15 @@ class Paywall:
             raise
         return customer.reference
 
+    async def _customer_by_email(self, email: str) -> tuple[str, str | None] | None:
+        try:
+            customer = await self.api.get_customer_by_query(email=email)
+        except SolvaPayError as error:
+            if error.status == 404:
+                return None
+            raise
+        return customer.reference, customer.external_ref
+
     async def _resolve_customer(
         self, customer_ref: str, external_ref: str | None, email: str | None, name: str | None
     ) -> str:
@@ -185,12 +216,13 @@ class Paywall:
             found = await self._find_by_external_ref(external_ref)
             if found:
                 return found
-        body: Json = {
-            "email": email or f"{customer_ref}-{int(time.time() * 1000)}@auto-created.local",
-            "metadata": {},
-        }
-        if name:
-            body["name"] = name
+        # The email given, else one made up from the user id (the same every time);
+        # the name only when the API takes it. See _customer_details.
+        key = external_ref or customer_ref
+        body: Json = {"email": email or made_up_email(key), "metadata": {}}
+        sent_name = name_to_send(name, key)
+        if sent_name:
+            body["name"] = sent_name
         if external_ref:
             body["externalRef"] = external_ref
         try:
@@ -201,6 +233,14 @@ class Paywall:
             found = await self._find_by_external_ref(external_ref) if external_ref else None
             if found:
                 return found
+            # The made-up email's holder. A given email that conflicts keeps the
+            # conflict: ensure_customer gets the merchant's own data, and a second
+            # customer would split this one's purchases. See _customer_details.
+            resolved = await self._resolve_made_up_email(
+                key, external_ref, sent_name, create_first=False
+            )
+            if resolved:
+                return resolved
             raise SolvaPayError(
                 f"A customer for {customer_ref} already exists and is not linked to it: "
                 f"{error.message}. Link the existing customer to this externalRef.",
@@ -209,6 +249,31 @@ class Paywall:
                 body=error.body,
             ) from error
         return created.reference
+
+    async def _resolve_made_up_email(
+        self, key: str, external_ref: str | None, name: str | None, *, create_first: bool
+    ) -> str | None:
+        async def create(address: str) -> str:
+            body: Json = {"email": address, "metadata": {}}
+            if name:
+                body["name"] = name
+            if external_ref:
+                body["externalRef"] = external_ref
+            return (await self.api.create_customer(body=body)).reference
+
+        async def link(reference: str) -> None:
+            await self.api.update_customer(reference=reference, body={"externalRef": external_ref})
+
+        return await resolve_made_up_email(
+            key,
+            has_external_ref=bool(external_ref),
+            create_first=create_first,
+            now_ms=lambda: int(time.time() * 1000),
+            create=create,
+            is_conflict=lambda error: isinstance(error, SolvaPayError) and error.status == 409,
+            find_by_email=self._customer_by_email,
+            link=link,
+        )
 
     # Limits ------------------------------------------------------------------
 
@@ -219,10 +284,11 @@ class Paywall:
             aliases.add(self._customers[customer_ref])
         if not customer_ref.startswith("cus_"):
             aliases.add(f"cus_{customer_ref}")
-        for key in list(self._limits):
-            ref, _, rest = key.partition(":")
-            if ref in aliases and (product is None or rest.split(":", 1)[0] == product):
-                del self._limits[key]
+        for cache in (self._limits, self._limit_aliases):
+            for key in list(cache):
+                ref, _, rest = key.partition(":")
+                if ref in aliases and (product is None or rest.split(":", 1)[0] == product):
+                    del cache[key]
 
     async def _fetch_limits(self, key: str, body: Json) -> Json:
         pending = self._limits_fetches.get(key)
@@ -238,6 +304,21 @@ class Paywall:
             pending.add_done_callback(lambda _: self._limits_fetches.pop(key, None))
         return await asyncio.shield(pending)
 
+    async def _ask_refusal(self, key: str, body: Json) -> Json:
+        """One ask for the API's refusal, shared by refusals that arrive together
+        (the over-claimers of one shared check): one checkout session, not one each."""
+        pending = self._refusal_asks.get(key)
+        if pending is None:
+
+            async def fetch() -> Json:
+                response = await self.api.check_limits(body=body)
+                return response.model_dump(mode="json", by_alias=True, exclude_unset=True)
+
+            pending = asyncio.ensure_future(fetch())
+            self._refusal_asks[key] = pending
+            pending.add_done_callback(lambda _: self._refusal_asks.pop(key, None))
+        return await asyncio.shield(pending)
+
     async def decide(
         self,
         *,
@@ -246,8 +327,12 @@ class Paywall:
         meter: str | None = None,
         free_limit: FreeLimit | None = None,
         tool_name: str | None = None,
+        recovery_tools: RecoveryTools | None = None,
     ) -> PaywallDecision:
         """``allow`` or ``gate`` for one paid call by ``customer_ref``.
+
+        ``recovery_tools`` are the recovery tools the MCP server registers, so
+        the gate message names only those; ``None`` names none.
 
         A gate records a ``paywall`` usage event; an allow records nothing
         until ``run_allow`` has run the handler.
@@ -265,8 +350,21 @@ class Paywall:
 
         backend_ref = await self.ensure_customer(customer_ref, customer_ref)
         key = f"{backend_ref}:{product}:{usage_type}"
-        cached = self._limits.get(key)
+        # After the plan answered a free-limited check, count down the plan
+        # meter's entry: the one paid tools on that meter count down too.
         now = time.monotonic()
+        alias = self._limit_aliases.get(key)
+        cache_key = alias[0] if alias and now - alias[1] < self.limits_cache_ttl else key
+        cached = self._limits.get(cache_key)
+
+        body: Json = {
+            "customerRef": backend_ref,
+            "productRef": product,
+            "meterName": usage_type,
+            "includeCheckoutSession": True,
+        }
+        if free_limit:
+            body["freeAllowance"] = free_limit.wire()
 
         limits: Json
         if cached and now - cached.timestamp < self.limits_cache_ttl:
@@ -274,22 +372,15 @@ class Paywall:
             if cached.remaining > 0:
                 cached.remaining -= 1
                 if cached.remaining <= 0:
-                    del self._limits[key]
+                    del self._limits[cache_key]
                 within = True
             else:
                 # The last unit was used: block one call from the cache, then re-check.
                 within = False
-                del self._limits[key]
+                del self._limits[cache_key]
         else:
-            self._limits.pop(key, None)
-            body: Json = {
-                "customerRef": backend_ref,
-                "productRef": product,
-                "meterName": usage_type,
-                "includeCheckoutSession": True,
-            }
-            if free_limit:
-                body["freeAllowance"] = free_limit.wire()
+            self._limits.pop(cache_key, None)
+            self._limit_aliases.pop(key, None)
             limits = await self._fetch_limits(key, body)
             remaining = limits["remaining"]
             if not limits["withinLimits"]:
@@ -302,9 +393,19 @@ class Paywall:
                 self._claims[key] = claimed
                 if claimed <= remaining:
                     within = True
-                    self._limits[key] = _CacheEntry(
+                    entry = _CacheEntry(
                         remaining=remaining - claimed, timestamp=time.monotonic(), limits=limits
                     )
+                    if free_limit and not _allowed_by_free_limit(free_limit, limits):
+                        # The plan answered: its units belong to the plan's meter.
+                        # Cache them once, under that meter's key (replacing a
+                        # paid tool's older entry), and point the free key at it.
+                        plan_meter = get(limits, "meterName") or _paid_meter(meter, free_limit)
+                        plan_key = f"{backend_ref}:{product}:{plan_meter}"
+                        self._limits[plan_key] = entry
+                        self._limit_aliases[key] = (plan_key, entry.timestamp)
+                    else:
+                        self._limits[key] = entry
                 else:
                     within = False
             else:
@@ -312,10 +413,21 @@ class Paywall:
                 within = True
 
         if not within:
+            action = str(get(limits, "meterName") or usage_type)
+            if limits.get("withinLimits"):
+                # Refused on our own count (the last cached unit is used, or more
+                # parallel callers than units shared one check). The answer we
+                # counted down from allowed the call, and an allowing answer has
+                # no checkout link, plans or usage: ask the API for its refusal.
+                # When it still allows (the last call's usage not yet counted),
+                # the call stays refused, without a link.
+                fresh = await self._ask_refusal(f"{key}:refusal", body)
+                if not fresh.get("withinLimits"):
+                    limits = fresh
             await self.track_usage(
                 customer_ref=backend_ref,
                 product=product,
-                action=str(get(limits, "meterName") or usage_type),
+                action=action,
                 outcome="paywall",
                 request_id=request_id,
                 duration_ms=int((time.monotonic() - started) * 1000),
@@ -335,7 +447,7 @@ class Paywall:
                 customer_ref=backend_ref,
                 request_id=request_id,
                 limits=limits,
-                gate=build_paywall_gate(product, gate_limits),
+                gate=build_paywall_gate(product, gate_limits, recovery_tools),
             )
 
         return PaywallDecision(
@@ -359,8 +471,14 @@ class Paywall:
         """Runs the handler for an ``allow`` and records ``success`` or ``fail``."""
         if not decision.allowed:
             raise SolvaPayError("run_allow needs an allow decision", code="invalid_argument")
-        usage_type = (free_limit.meter if free_limit else None) or meter or "requests"
+        # A call on a free-limited tool is free only when the free allowance
+        # allowed it: the API then answers with the free meter. Once the
+        # allowance is spent, a customer with a purchase is checked against the
+        # plan, which answers with the plan's meter or none, and that call bills.
+        free = free_limit is not None and _allowed_by_free_limit(free_limit, decision.limits)
+        usage_type = free_limit.meter if free and free_limit else _paid_meter(meter, free_limit)
         action = str(get(decision.limits, "meterName") or usage_type)
+        free_meter = free_limit.meter if free and free_limit else None
         started = time.monotonic()
         try:
             result = await handler()
@@ -375,7 +493,7 @@ class Paywall:
                 request_id=decision.request_id,
                 duration_ms=int((time.monotonic() - started) * 1000),
                 tool_name=tool_name,
-                usage=_Usage(meter_name=free_limit.meter if free_limit else None),
+                usage=_Usage(meter_name=free_meter),
             )
             raise
         await self.track_usage(
@@ -387,9 +505,9 @@ class Paywall:
             duration_ms=int((time.monotonic() - started) * 1000),
             tool_name=tool_name,
             usage=_Usage(
-                meter_name=free_limit.meter if free_limit else None,
+                meter_name=free_meter,
                 usage_class=None
-                if free_limit
+                if free_meter
                 else ("overage" if decision.consequence == "overage" else "included"),
             ),
         )

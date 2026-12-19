@@ -596,6 +596,9 @@ function normaliseParameter(param) {
     type: schema.type ?? 'string',
     format: schema.format ?? null,
     enum: Array.isArray(schema.enum) ? schema.enum : null,
+    // String lengths the generated Zod schema enforces (DEV-1388).
+    minLength: Number.isInteger(schema.minLength) ? schema.minLength : null,
+    maxLength: Number.isInteger(schema.maxLength) ? schema.maxLength : null,
     example: param.example,
     examples: param.examples ?? null,
     default: schema.default,

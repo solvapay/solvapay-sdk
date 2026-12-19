@@ -33,6 +33,7 @@ import type {
   ProtectHandlerContext,
   SolvaPay,
   FreeLimit,
+  RecoveryTools,
 } from '@solvapay/server'
 import { buildNudgeMessage, creditSignals, isPaywallStructuredContent } from '@solvapay/server'
 import type { BuildBootstrapPayloadFn } from './bootstrap-payload'
@@ -81,6 +82,12 @@ export interface BuildPayableHandlerContext {
    * against this free meter instead of the plan meter.
    */
   freeLimit?: FreeLimit
+  /**
+   * The recovery tools the server registers (the `account` tool's views,
+   * `activate_plan`). Refusal and nudge text names only these. Set by
+   * `createSolvaPayMcpServer`; unset, the text names no tool.
+   */
+  recoveryTools?: RecoveryTools
 }
 
 /**
@@ -118,7 +125,7 @@ export function buildPayableHandler<TArgs extends Record<string, unknown>, TResu
   ctx: BuildPayableHandlerContext,
   handler: MerchantHandler<TArgs, TResult>,
 ): (args: Record<string, unknown>, extra?: McpToolExtra) => Promise<SolvaPayCallToolResult> {
-  const { product, getCustomerRef, toolName, freeLimit } = ctx
+  const { product, getCustomerRef, toolName, freeLimit, recoveryTools } = ctx
 
   // The business logic passed to `.mcp(...)` is called by
   // `paywall.protect` with `(args, handlerContext)`. We close over
@@ -149,6 +156,7 @@ export function buildPayableHandler<TArgs extends Record<string, unknown>, TResu
       getCustomerRef,
       ...(toolName ? { toolName } : {}),
       ...(freeLimit ? { freeLimit } : {}),
+      ...(recoveryTools ? { recoveryTools } : {}),
     })
     .mcp(wrappedBusinessLogic as any)
 
@@ -203,7 +211,7 @@ export function buildPayableHandler<TArgs extends Record<string, unknown>, TResu
     // TypeScript contract and returned a raw value, the assertion
     // throws a merchant-actionable error pointing at the fix.
     const envelope = assertResponseResult(result.structuredContent)
-    return unwrapResponseEnvelope(result as SolvaPayCallToolResult, envelope, extra)
+    return unwrapResponseEnvelope(result as SolvaPayCallToolResult, envelope, recoveryTools)
   }
 }
 
@@ -227,7 +235,7 @@ export function buildPayableHandler<TArgs extends Record<string, unknown>, TResu
 async function unwrapResponseEnvelope(
   adapterResult: SolvaPayCallToolResult,
   envelope: ResponseResult<unknown>,
-  _extra: McpToolExtra | undefined,
+  recoveryTools: RecoveryTools | undefined,
 ): Promise<SolvaPayCallToolResult> {
   const { data, options, emittedBlocks, limits } = envelope
   const textOverride = options?.text
@@ -253,7 +261,7 @@ async function unwrapResponseEnvelope(
     nudgeText =
       nudge.message && nudge.message.length > 0
         ? nudge.message
-        : buildNudgeMessage({ kind: fallbackKind }, limits ?? null)
+        : buildNudgeMessage({ kind: fallbackKind }, limits ?? null, recoveryTools)
     primaryText = baseText.length > 0 ? `${baseText}\n\n${nudgeText}` : nudgeText
   }
 

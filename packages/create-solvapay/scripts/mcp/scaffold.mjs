@@ -656,9 +656,11 @@ function renderToolFile({ operation: specOperation, schemes, tier, auth, serverB
   // carries `{ status, contentType, bodySnippet }` on the thrown
   // error so the MCP `isError` envelope tells the LLM (and the
   // human) exactly why upstream rejected the call.
-  const fetchImports = fetchInit.usesStringifyLossless
-    ? 'upstreamFetchJson, stringifyLossless'
-    : 'upstreamFetchJson'
+  const fetchImports = [
+    'upstreamFetchJson',
+    ...(fetchInit.usesStringifyLossless ? ['stringifyLossless'] : []),
+    ...(operation.parameters.some(p => p.in === 'path') ? ['pathSegment'] : []),
+  ].join(', ')
   const importLines = [
     "import { z } from 'zod'",
     "import type { AdditionalToolsContext } from '@solvapay/mcp'",
@@ -713,6 +715,7 @@ function zodForParam(param) {
   else if (format === 'uuid') z = 'z.string().uuid()'
   else if (format === 'email') z = 'z.string().email()'
   else z = 'z.string()'
+  if (z.startsWith('z.string()')) z += stringConstraints(param)
 
   if (description) {
     // Truncate to keep generated tool schemas readable. Long-form prose
@@ -721,6 +724,36 @@ function zodForParam(param) {
     z = `${z}.describe(${JSON.stringify(shortened)})`
   }
   return required ? z : `${z}.optional()`
+}
+
+// The spec's `minLength` and `maxLength` for a string parameter, with JSON
+// Schema's meaning: they count characters (code points) through `refine`,
+// since Zod's `.min()` and `.max()` count UTF-16 code units and an emoji
+// would count twice, and `abort` stops validation at the first one that
+// fails. `.meta()` keeps them in the JSON Schema that `tools/list` shows,
+// which `refine` alone would drop.
+//
+// The spec's `pattern` is not enforced, and is left out of `tools/list`
+// too, where a client that validates inputs would hit the same problems.
+// JavaScript's backtracking engine can take seconds on one crafted value
+// (`\d+\d+\d+x` takes about 5 s on 512 characters, and each extra
+// quantifier raises the power, so no length cap makes every pattern safe),
+// and patterns written for PCRE or Java (`\z`, `\pL`, `[[:alpha:]]`) or as
+// `/.../` literals mean something else in JavaScript and would refuse valid
+// values. The upstream still checks its own patterns.
+function stringConstraints(param) {
+  let out = ''
+  const meta = []
+  if (Number.isInteger(param.minLength)) {
+    out += `.refine(s => [...s].length >= ${param.minLength}, { error: "Must be at least ${param.minLength} characters", abort: true })`
+    meta.push(`minLength: ${param.minLength}`)
+  }
+  if (Number.isInteger(param.maxLength)) {
+    out += `.refine(s => [...s].length <= ${param.maxLength}, { error: "Must be at most ${param.maxLength} characters", abort: true })`
+    meta.push(`maxLength: ${param.maxLength}`)
+  }
+  if (meta.length > 0) out += `.meta({ ${meta.join(', ')} })`
+  return out
 }
 
 // 64-bit integers exceed JavaScript's exact range (2^53 - 1), so they use
@@ -763,10 +796,14 @@ function shortenDescription(text) {
   return collapsed.length > 200 ? `${collapsed.slice(0, 197)}…` : collapsed
 }
 
+// Every path value goes through the template's `pathSegment`, which
+// percent-encodes it and refuses `.`, `..` and empty values. Inserting the
+// raw value let `../../admin/secrets?include=keys` reach another endpoint
+// on the upstream origin (DEV-1388).
 function renderUrlTemplate(baseUrl, operation) {
   let path = operation.path
   for (const param of operation.parameters.filter(p => p.in === 'path')) {
-    path = path.replace(`{${param.name}}`, `\${${inputAccess(param.name)}}`)
+    path = path.replace(`{${param.name}}`, `\${pathSegment(${inputAccess(param.name)})}`)
   }
   return `\`${joinUrl(baseUrl, path)}\``
 }

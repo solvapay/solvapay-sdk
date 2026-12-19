@@ -26,6 +26,8 @@ const PACKAGES: PackageTypecheck[] = [
   { dir: 'packages/mcp-core', projects: ['tsconfig.build.json'] },
   { dir: 'packages/server', projects: ['tsconfig.build.json'] },
   { dir: 'packages/mcp', projects: ['tsconfig.build.json'] },
+  // tsconfig.json covers src/__tests__ too.
+  { dir: 'packages/agents', projects: ['tsconfig.build.json', 'tsconfig.json'] },
   { dir: 'packages/next', projects: ['tsconfig.build.json'] },
   {
     dir: 'packages/react',

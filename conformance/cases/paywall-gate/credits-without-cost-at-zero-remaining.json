@@ -16,6 +16,10 @@
           "displayExchangeRate": 1,
           "displayCurrency": "USD"
         }
+      },
+      "recoveryTools": {
+        "views": ["checkout", "account", "topup"],
+        "activatePlan": true
       }
     }
   },
