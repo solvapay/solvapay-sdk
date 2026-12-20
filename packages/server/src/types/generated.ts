@@ -100,8 +100,8 @@ export interface paths {
       cookie?: never
     }
     /**
-     * Get customer by reference, externalRef, or email
-     * @description Retrieves a customer's details using their unique reference ID, externalRef, or email. Use query parameter 'reference' to look up by customer reference, 'externalRef' for external auth ID, or 'email' for customer email. Exactly one parameter must be provided. Returns the customer's name, email, and active purchases. Only customers owned by the authenticated provider can be accessed.
+     * Get customer by reference, externalRef, principalRef, or email
+     * @description Retrieves a customer's details using their unique reference ID, externalRef, principalRef, or email. Use query parameter 'reference' to look up by customer reference, 'externalRef' for external auth ID, 'principalRef' for a SolvaPay account's pairwise reference at your business (the `principal` an agent's token carries), or 'email' for customer email. Exactly one parameter must be provided. Returns the customer's name, email, and active purchases. Only customers owned by the authenticated provider can be accessed.
      */
     get: operations['CustomerSdkController_getCustomerByQuery']
     put?: never
@@ -1933,6 +1933,11 @@ export interface components {
        * @example John Doe
        */
       name: string
+      /**
+       * The SolvaPay account's pairwise reference at your business, when this customer is a SolvaPay account. It differs at every business, so it cannot be matched across them.
+       * @example ppl_3J5DQOPECSRULKFW
+       */
+      principalRef?: string
       /** @description Active purchases */
       purchases?: components['schemas']['SdkPurchaseResponse'][]
       /**
@@ -4149,6 +4154,8 @@ export interface operations {
         externalRef?: string
         /** @description Customer email address (use exactly one query parameter) */
         email?: string
+        /** @description A SolvaPay account's pairwise reference at your business, `ppl_…` (use exactly one query parameter) */
+        principalRef?: string
       }
       header?: never
       path?: never
@@ -4165,7 +4172,7 @@ export interface operations {
           'application/json': components['schemas']['CustomerResponse']
         }
       }
-      /** @description Invalid request - must provide exactly one of reference, externalRef, or email */
+      /** @description Invalid request - must provide exactly one of reference, externalRef, principalRef, or email */
       400: {
         headers: {
           [name: string]: unknown

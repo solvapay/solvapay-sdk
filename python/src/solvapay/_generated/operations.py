@@ -192,14 +192,20 @@ class AsyncSolvaPayApi:
         reference: str | None = None,
         external_ref: str | None = None,
         email: str | None = None,
+        principal_ref: str | None = None,
     ) -> models.CustomerResponse:
-        """Get customer by reference, externalRef, or email
+        """Get customer by reference, externalRef, principalRef, or email
 
         GET /v1/sdk/customers"""
         data = await self._transport.request(
             "GET",
             f"/v1/sdk/customers",
-            query={"reference": reference, "externalRef": external_ref, "email": email},
+            query={
+                "reference": reference,
+                "externalRef": external_ref,
+                "email": email,
+                "principalRef": principal_ref,
+            },
             headers={},
             body=None,
         )
@@ -1340,14 +1346,20 @@ class SolvaPayApi:
         reference: str | None = None,
         external_ref: str | None = None,
         email: str | None = None,
+        principal_ref: str | None = None,
     ) -> models.CustomerResponse:
-        """Get customer by reference, externalRef, or email
+        """Get customer by reference, externalRef, principalRef, or email
 
         GET /v1/sdk/customers"""
         data = self._transport.request(
             "GET",
             f"/v1/sdk/customers",
-            query={"reference": reference, "externalRef": external_ref, "email": email},
+            query={
+                "reference": reference,
+                "externalRef": external_ref,
+                "email": email,
+                "principalRef": principal_ref,
+            },
             headers={},
             body=None,
         )

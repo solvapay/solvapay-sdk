@@ -4802,6 +4802,11 @@ type CustomerResponse struct {
 	// Example: John Doe
 	Name string `json:"name"`
 
+	// PrincipalRef The SolvaPay account's pairwise reference at your business, when this customer is a SolvaPay account. It differs at every business, so it cannot be matched across them.
+	//
+	// Example: ppl_3J5DQOPECSRULKFW
+	PrincipalRef *string `json:"principalRef,omitempty"`
+
 	// Purchases Active purchases
 	Purchases *[]SdkPurchaseResponse `json:"purchases,omitempty"`
 
@@ -7191,6 +7196,9 @@ type CustomerSdkControllerGetCustomerByQueryParams struct {
 
 	// Email Customer email address (use exactly one query parameter)
 	Email *string `form:"email,omitempty" json:"email,omitempty"`
+
+	// PrincipalRef A SolvaPay account's pairwise reference at your business, `ppl_…` (use exactly one query parameter)
+	PrincipalRef *string `form:"principalRef,omitempty" json:"principalRef,omitempty"`
 }
 
 // CustomerSdkControllerGrantCreditsParams defines parameters for CustomerSdkControllerGrantCredits.
