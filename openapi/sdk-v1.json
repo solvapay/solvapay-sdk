@@ -2687,6 +2687,11 @@
             "example": "John Doe",
             "type": "string"
           },
+          "principalRef": {
+            "description": "The SolvaPay account's pairwise reference at your business, when this customer is a SolvaPay account. It differs at every business, so it cannot be matched across them.",
+            "example": "ppl_3J5DQOPECSRULKFW",
+            "type": "string"
+          },
           "purchases": {
             "description": "Active purchases",
             "items": {
@@ -7889,7 +7894,7 @@
     },
     "/v1/sdk/customers": {
       "get": {
-        "description": "Retrieves a customer's details using their unique reference ID, externalRef, or email. Use query parameter 'reference' to look up by customer reference, 'externalRef' for external auth ID, or 'email' for customer email. Exactly one parameter must be provided. Returns the customer's name, email, and active purchases. Only customers owned by the authenticated provider can be accessed.",
+        "description": "Retrieves a customer's details using their unique reference ID, externalRef, principalRef, or email. Use query parameter 'reference' to look up by customer reference, 'externalRef' for external auth ID, 'principalRef' for a SolvaPay account's pairwise reference at your business (the `principal` an agent's token carries), or 'email' for customer email. Exactly one parameter must be provided. Returns the customer's name, email, and active purchases. Only customers owned by the authenticated provider can be accessed.",
         "operationId": "CustomerSdkController_getCustomerByQuery",
         "parameters": [
           {
@@ -7919,6 +7924,16 @@
             "required": false,
             "schema": {
               "example": "customer@example.com",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A SolvaPay account's pairwise reference at your business, `ppl_…` (use exactly one query parameter)",
+            "in": "query",
+            "name": "principalRef",
+            "required": false,
+            "schema": {
+              "example": "ppl_3J5DQOPECSRULKFW",
               "type": "string"
             }
           }
@@ -7960,13 +7975,13 @@
                 "schema": {
                   "example": {
                     "error": "Bad Request",
-                    "message": "Must provide exactly one of reference, externalRef, or email",
+                    "message": "Must provide exactly one of reference, externalRef, principalRef, or email",
                     "statusCode": 400
                   }
                 }
               }
             },
-            "description": "Invalid request - must provide exactly one of reference, externalRef, or email"
+            "description": "Invalid request - must provide exactly one of reference, externalRef, principalRef, or email"
           },
           "401": {
             "content": {
@@ -8018,7 +8033,7 @@
             "SecretKey": []
           }
         ],
-        "summary": "Get customer by reference, externalRef, or email",
+        "summary": "Get customer by reference, externalRef, principalRef, or email",
         "tags": [
           "Customers"
         ]

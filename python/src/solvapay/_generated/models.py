@@ -4049,6 +4049,12 @@ class CustomerResponse(BaseModel):
     """
     Customer full name
     """
+    principal_ref: Annotated[
+        str | None, Field(alias="principalRef", examples=["ppl_3J5DQOPECSRULKFW"])
+    ] = None
+    """
+    The SolvaPay account's pairwise reference at your business, when this customer is a SolvaPay account. It differs at every business, so it cannot be matched across them.
+    """
     purchases: list[SdkPurchaseResponse] | None = None
     """
     Active purchases
