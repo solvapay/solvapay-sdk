@@ -53,6 +53,18 @@ func (c *Client) GetCustomerByEmail(ctx context.Context, email string) (api.Cust
 	return decodeCustomer(raw)
 }
 
+// GetCustomerByPrincipalRef finds a SolvaPay account's customer by its pairwise
+// reference at your business, `ppl_…`: the principal an agent's token carries
+// (GET /v1/sdk/customers?principalRef=…). A missing customer is an *Error with
+// Status 404.
+func (c *Client) GetCustomerByPrincipalRef(ctx context.Context, principalRef string) (api.CustomerResponse, error) {
+	raw, err := c.Request(ctx, http.MethodGet, "/v1/sdk/customers", url.Values{"principalRef": {principalRef}}, nil, nil)
+	if err != nil {
+		return api.CustomerResponse{}, err
+	}
+	return decodeCustomer(raw)
+}
+
 // UpdateCustomer updates a customer (PATCH /v1/sdk/customers/{reference}).
 func (c *Client) UpdateCustomer(ctx context.Context, reference string, body map[string]any) (api.CustomerResponse, error) {
 	raw, err := c.Request(ctx, http.MethodPatch, "/v1/sdk/customers/"+url.PathEscape(reference), nil, nil, body)
