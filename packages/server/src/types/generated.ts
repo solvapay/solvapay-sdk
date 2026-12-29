@@ -229,13 +229,13 @@ export interface paths {
     }
     /**
      * List invoices
-     * @description Lists your invoices, newest first, optionally by `externalRef` or `status`.
+     * @description Lists your invoices, newest first, optionally by `externalRef`, `number`, `customerRef` or `status`. With `overdue=true`, lists those still outstanding after their due date, oldest due date first.
      */
     get: operations['listInvoices']
     put?: never
     /**
      * Create or update an invoice
-     * @description Creates an invoice, or updates the one with the same `externalRef`. While it is open or partially paid, the new content replaces the old and the amounts follow, for example after a credit note. A paid or cancelled invoice only accepts the content it already has. An invoice without `externalRef` needs an `idempotency-key` header. Answers 201 when it created the invoice and 200 when it found or updated it.
+     * @description Creates an invoice, or updates the one with the same `externalRef`. While it is open or partially paid, the new content replaces the old and the amounts follow, for example after a credit note. A paid or cancelled invoice only accepts the content it already has. To create a new invoice with the `externalRef` of a cancelled one, name the cancelled one in `replaces`; payments recorded on it stay there. `payee` and `customerRef` can be added later but not changed once set. An invoice without `externalRef` needs an `idempotency-key` header. Answers 201 when it created the invoice and 200 when it found or updated it.
      */
     post: operations['createInvoice']
     delete?: never
@@ -264,6 +264,46 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/sdk/invoices/{ref}/attempts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Start a bank payment on an invoice
+     * @description Starts a payment SolvaPay takes itself for what remains on the invoice. With `method: 'bank_payment'` the payer approves a transfer from their bank to the invoice's payee account: send them to `redirectUrl`, SolvaPay's payment page, which sends them on to their bank and back, then to `returnUrl`. Once the bank accepts the payment the attempt is `processing`; when the money reaches the payee SolvaPay records the payment (`source: 'solvapay'`, the attempt's `ref` as evidence) and sends `invoice.paid` or `invoice.partially_paid`. An invoice has one attempt waiting for the payer or on its way at a time: starting again returns that one while it can still be used, with the new `returnUrl` if it is still waiting for the payer. Read the attempt, or wait for the webhook, rather than trusting the return alone. Bank payments are available in sandbox only for now.
+     */
+    post: operations['createInvoiceAttempt']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/attempts/{attemptRef}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get a payment attempt on an invoice
+     * @description Returns the attempt and how it ended, for example after the payer comes back.
+     */
+    get: operations['getInvoiceAttempt']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/sdk/invoices/{ref}/cancel': {
     parameters: {
       query?: never
@@ -275,7 +315,7 @@ export interface paths {
     put?: never
     /**
      * Cancel an invoice
-     * @description Cancels an open or partially paid invoice. Cancelling a cancelled invoice changes nothing; a paid invoice refuses.
+     * @description Cancels an open or partially paid invoice. Cancelling a cancelled invoice changes nothing; a paid invoice refuses, and so does one with a bank payment on its way (`invoice_payment_in_flight`) until that payment settles or fails.
      */
     post: operations['cancelInvoice']
     delete?: never
@@ -295,9 +335,29 @@ export interface paths {
     put?: never
     /**
      * Report the number the books gave an invoice
-     * @description For an invoice that started at a checkout: after you create it in your own books, send the id and number they gave it. The invoice then holds them, later upserts can find it by `externalRef`, and `invoice.issued` is sent once. Reporting the same id and number again changes nothing. Use this rather than `POST /v1/sdk/invoices` with the books' id, which would create a second invoice. A cancelled invoice, an invoice already issued with other values, or an id another invoice holds, refuses.
+     * @description For an invoice that started at a checkout or through the API: after you create it in your own books, send the id and number they gave it. The invoice then holds them, later upserts can find it by `externalRef`, and `invoice.issued` is sent once. Reporting the same id and number again changes nothing. Use this rather than `POST /v1/sdk/invoices` with the books' id, which would create a second invoice. A cancelled invoice, an invoice that already has another id or number, or an id another invoice holds, refuses.
      */
     post: operations['markInvoiceIssued']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/pause-chasing': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Pause chasing an invoice
+     * @description No reminder can be reserved while chasing is paused, for example during a dispute. The pause holds through `until` and then ends by itself; without `until` it holds until you resume. Pausing again replaces the pause.
+     */
+    post: operations['pauseInvoiceChasing']
     delete?: never
     options?: never
     head?: never
@@ -315,9 +375,109 @@ export interface paths {
     put?: never
     /**
      * Record a payment on an invoice
-     * @description Records a payment seen outside SolvaPay, such as in your books. Partial payments add up. A payment beyond what remains is recorded and flags the invoice as overpaid. Sending the same `evidence.ref` again records nothing and returns the payment already recorded. A cancelled invoice refuses payments.
+     * @description Records a payment seen outside SolvaPay, such as in your books. Partial payments add up. A payment beyond what remains is recorded and flags the invoice as overpaid. Sending the same `evidence.ref` again records nothing and returns the payment already recorded. A payment without `evidence` needs an `idempotency-key` header, which works the same way. To correct a payment, reverse it and record it again. A cancelled invoice refuses payments.
      */
     post: operations['recordInvoicePayment']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/payments/{paymentRef}/reverse': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Reverse a payment on an invoice
+     * @description Takes back a payment you recorded, for example one entered with the wrong amount or one that bounced. It stays on the invoice with its `reversal` and no longer counts: the amounts, the status and `paidAt` are worked out again, so a paid invoice can be open or partially paid again. `invoice.payment_reversed` is sent. Reversing again changes nothing. A payment SolvaPay took cannot be reversed here. Sending the reversed payment again as it was does not bring it back; the same `evidence.ref` with a corrected amount, method or date records a new payment.
+     */
+    post: operations['reverseInvoicePayment']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/reminders': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Reserve or record a reminder
+     * @description Reserve a reminder before you send it: SolvaPay sends nothing to the payer. The reservation is refused when the reminder should not go out: the invoice is paid or cancelled, chasing is paused, a bank payment is on its way, another reminder is reserved, or one was sent in the last 24 hours. Send your message only when the answer holds a reminder with status `reserved`, then mark it as sent, or release it if it did not go out. A reservation does not time out. With `sentAt`, records a reminder that already went out, whatever the state of the invoice. An invoice keeps at most 100 reminders, released ones included. A retry with the same `idempotency-key` returns the same reminder as it stands now.
+     */
+    post: operations['createInvoiceReminder']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/reminders/{reminderRef}/release': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Release a reserved reminder
+     * @description Gives up a reservation whose message was not sent, so another reminder can be reserved. Releasing it again changes nothing.
+     */
+    post: operations['releaseInvoiceReminder']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/reminders/{reminderRef}/sent': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Mark a reminder as sent
+     * @description Call it once your message went out. A released reminder can still be marked as sent. Marking it again changes nothing.
+     */
+    post: operations['markInvoiceReminderSent']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/sdk/invoices/{ref}/resume-chasing': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Resume chasing an invoice
+     * @description Ends the pause. Resuming an invoice that is not paused changes nothing.
+     */
+    post: operations['resumeInvoiceChasing']
     delete?: never
     options?: never
     head?: never
@@ -373,73 +533,9 @@ export interface paths {
     }
     /**
      * Get merchant identity for the authenticated provider
-     * @description Returns the subset of provider data safe to render in a customer-facing checkout: display name, legal name, support contact, terms and privacy URLs, and logo. Used by SDK components like MandateText and CheckoutSummary. With `X-SolvaPay-Merchant`, returns the identity of that managed merchant.
+     * @description Returns the subset of provider data safe to render in a customer-facing checkout: display name, legal name, support contact, terms and privacy URLs, and logo. Used by SDK components like MandateText and CheckoutSummary.
      */
     get: operations['getMerchant']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/v1/sdk/merchant/payee': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    /**
-     * Set where a managed merchant is paid
-     * @description Stores the accounts the customers of a merchant you manage pay it on, replacing what was stored. Bank transfer becomes an active payment method for the merchant, with no verification. Needs `X-SolvaPay-Merchant`: a secret key cannot change the accounts of its own merchant here.
-     */
-    put: operations['setMerchantPayee']
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/v1/sdk/merchants': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * List the merchants you manage
-     * @description Newest first. Filter by `externalRef` to find the one for a business.
-     */
-    get: operations['listManagedMerchants']
-    put?: never
-    /**
-     * Create a merchant you manage
-     * @description Creates a merchant for a business you serve, with you as its manager. It needs no onboarding: it can hold invoices and payee accounts at once. `externalRef` is your own id for the business, and creating with the same one again returns the merchant already made, unchanged. Answers 201 when it created the merchant and 200 when it found it. Sandbox keys only for now.
-     */
-    post: operations['createManagedMerchant']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/v1/sdk/merchants/{ref}': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Get a merchant you manage
-     * @description Returns the merchant, whether a person has claimed it, where its customers pay it, and how ready each payment method is.
-     */
-    get: operations['getManagedMerchant']
     put?: never
     post?: never
     delete?: never
@@ -1593,17 +1689,29 @@ export interface components {
        */
       sessionId: string
     }
-    CreateManagedMerchantDto: {
+    CreateInvoiceAttemptDto: {
+      /** @enum {string} */
+      method: 'bank_payment'
+      returnUrl: string
+    }
+    CreateInvoiceReminderDto: {
       /**
-       * @default company
+       * How it is sent
        * @enum {string}
        */
-      businessType: 'individual' | 'company'
-      country: string
-      externalRef: string
-      name: string
-      orgNumber?: string
-      vatNumber?: string
+      channel: 'email' | 'sms' | 'phone' | 'letter' | 'other'
+      /**
+       * The tone of the reminder
+       * @enum {string}
+       */
+      level: 'friendly' | 'firm' | 'final'
+      /**
+       * Format: date-time
+       * @description Leave out to reserve a reminder you are about to send. Set it to record one that already went out
+       */
+      sentAt?: string
+      /** @description The address or number the reminder goes to */
+      to?: string
     }
     CreatePaymentIntentDto: {
       amount?: number
@@ -2126,6 +2234,15 @@ export interface components {
        */
       withinLimits: boolean
     }
+    MarkInvoiceReminderSentDto: {
+      /**
+       * Format: date-time
+       * @description When it was sent. Now when left out
+       */
+      sentAt?: string
+      /** @description The address or number the reminder goes to */
+      to?: string
+    }
     McpBootstrapDto: {
       authApiKey?: string
       authHeaderName?: string
@@ -2318,6 +2435,13 @@ export interface components {
        */
       reference: string
     }
+    PauseInvoiceChasingDto: {
+      note?: string
+      /** @enum {string} */
+      reason: 'dispute' | 'promised_to_pay' | 'other'
+      /** @description The last day of the pause, in UTC. Required for `promised_to_pay` */
+      until?: string
+    }
     Plan: {
       /** @description Access expiry in days */
       accessExpiryDays?: number
@@ -2500,12 +2624,16 @@ export interface components {
     }
     RecordInvoicePaymentDto: {
       amount: number
-      evidence: {
+      /** @description Refused when it is not the invoice's currency */
+      currency?: string
+      /** @description The payment's id where you saw it, such as in your bank or books. Without it, send an `idempotency-key` header */
+      evidence?: {
         description?: string
         ref?: string
       }
       /** @enum {string} */
       method: 'bank_transfer' | 'mobile_wallet' | 'card' | 'bank_payment' | 'other'
+      /** @description When the money was paid, as a date or a date and time. Not in the future */
       paidAt: string
     }
     RecordMeterEventZodDto: {
@@ -2517,6 +2645,11 @@ export interface components {
       }
       timestamp?: string
       value?: number
+    }
+    ReverseInvoicePaymentDto: {
+      note?: string
+      /** @enum {string} */
+      reason: 'entered_in_error' | 'duplicate' | 'returned'
     }
     SaveAutoRechargeResponse: {
       config: components['schemas']['AutoRechargeConfigDto']
@@ -2539,6 +2672,68 @@ export interface components {
       line2?: string
       postalCode: string
       region?: string
+    }
+    SdkInvoiceAttempt: {
+      /** @description When the bank accepted the payment */
+      acceptedAt?: string
+      /**
+       * What remained to pay when it started, in minor units
+       * @example 125000
+       */
+      amount: number
+      createdAt: string
+      /** @example SEK */
+      currency: string
+      /** @description When a waiting attempt expires */
+      expiresAt: string
+      /** @example payer_rejected */
+      failureCode?: string
+      failureMessage?: string
+      /** @example inv_A1B2C3D4 */
+      invoiceRef: string
+      /**
+       * @example bank_payment
+       * @enum {string}
+       */
+      method: 'bank_payment'
+      /**
+       * The payment recorded on the invoice
+       * @example pay_A1B2C3D4
+       */
+      paymentRef?: string
+      /** @description SolvaPay's payment page for the attempt: send the payer here. It sends them on to their bank, and shows how the payment stands when they come back. Present while `awaiting_payer` or `processing`. */
+      redirectUrl?: string
+      /** @example att_A1B2C3D4 */
+      ref: string
+      returnUrl: string
+      /** @description When the money reached the payee */
+      settledAt?: string
+      /**
+       * `awaiting_payer` until the payer decides at their bank. `processing`: the payer approved and the bank accepted the payment; the money is on its way and not on the invoice yet. A company account that needs a second signature stays here until the second person signs. `succeeded`: the money reached the payee and the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+       * @enum {string}
+       */
+      status:
+        | 'awaiting_payer'
+        | 'processing'
+        | 'succeeded'
+        | 'failed'
+        | 'expired'
+        | 'cancelled'
+        | 'needs_review'
+      updatedAt: string
+    }
+    SdkInvoiceChasingPause: {
+      /** @description False once its last day has passed */
+      active: boolean
+      note?: string
+      pausedAt: string
+      /** @enum {string} */
+      reason: 'dispute' | 'promised_to_pay' | 'other'
+      /**
+       * The last day of the pause, in UTC
+       * @example 2027-01-25
+       */
+      until?: string
     }
     SdkInvoiceLine: {
       description: string
@@ -2612,10 +2807,14 @@ export interface components {
       evidence?: components['schemas']['SdkInvoicePaymentEvidence']
       /** @enum {string} */
       method: 'bank_transfer' | 'mobile_wallet' | 'card' | 'bank_payment' | 'other'
+      /** @description When the money was paid */
       paidAt: string
+      /** @description When the payment was recorded */
       recordedAt: string
       /** @example pay_A1B2C3D4 */
       ref: string
+      /** @description Present when the payment was reversed: it no longer counts on the invoice */
+      reversal?: components['schemas']['SdkInvoicePaymentReversal']
       /** @enum {string} */
       source: 'solvapay' | 'external'
     }
@@ -2659,8 +2858,52 @@ export interface components {
     SdkInvoicePaymentResponse: {
       invoice: components['schemas']['SdkInvoiceResponse']
       payment: components['schemas']['SdkInvoicePayment']
-      /** @description False when a payment with the same evidence ref was already recorded */
+      /** @description False when a payment with the same evidence ref, or idempotency key, was already recorded */
       recorded: boolean
+    }
+    SdkInvoicePaymentReversal: {
+      note?: string
+      /** @enum {string} */
+      reason: 'entered_in_error' | 'duplicate' | 'returned'
+      reversedAt: string
+    }
+    SdkInvoicePaymentReversalResponse: {
+      invoice: components['schemas']['SdkInvoiceResponse']
+      payment: components['schemas']['SdkInvoicePayment']
+      /** @description False when the payment was already reversed */
+      reversed: boolean
+    }
+    SdkInvoiceReminder: {
+      /**
+       * What remained to pay when it was created
+       * @example 125000
+       */
+      amountRemaining: number
+      /** @enum {string} */
+      channel: 'email' | 'sms' | 'phone' | 'letter' | 'other'
+      /**
+       * Days past the due date when it was reserved, or sent if recorded afterwards
+       * @example 3
+       */
+      daysOverdue: number
+      /** @enum {string} */
+      level: 'friendly' | 'firm' | 'final'
+      /** @example rem_A1B2C3D4 */
+      ref: string
+      releasedAt?: string
+      reservedAt?: string
+      sentAt?: string
+      /**
+       * `reserved`: about to be sent. `sent`: it went out. `released`: the reservation was given up
+       * @enum {string}
+       */
+      status: 'reserved' | 'sent' | 'released'
+      /** @example ap@acme.example */
+      to?: string
+    }
+    SdkInvoiceReminderResponse: {
+      invoice: components['schemas']['SdkInvoiceResponse']
+      reminder: components['schemas']['SdkInvoiceReminder']
     }
     SdkInvoiceResponse: {
       /** @example 125000 */
@@ -2675,9 +2918,21 @@ export interface components {
       /** @example 125000 */
       amountRemaining: number
       cancelledAt?: string
+      /** @description Holds off reminders while `active` */
+      chasingPause?: components['schemas']['SdkInvoiceChasingPause']
       createdAt: string
       /** @example SEK */
       currency: string
+      /**
+       * The customer who pays
+       * @example cus_A1B2C3D4
+       */
+      customerRef?: string
+      /**
+       * Days past the due date; 0 unless it is overdue
+       * @example 0
+       */
+      daysOverdue: number
       /** @example 2026-12-31 */
       dueDate: string
       /**
@@ -2692,12 +2947,21 @@ export interface components {
       lines?: components['schemas']['SdkInvoiceLine'][]
       /** @example 1042 */
       number?: string
-      /** @enum {string} */
-      origin: 'books' | 'checkout'
+      /**
+       * Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
+       * @enum {string}
+       */
+      origin: 'books' | 'checkout' | 'api'
       /** @description Still outstanding after its due date */
       overdue: boolean
       /** @description More was paid than was due */
       overpaid: boolean
+      /**
+       * A page where the payer reads the invoice, sees whether it is paid, and pays what remains. The link stays the same and keeps working, so it can go in the invoice and in every reminder. Anyone with it can see the invoice
+       * @example https://customer.solvapay.com/pay/invoice/page/ivp_…
+       */
+      pageUrl?: string
+      /** @description When it was paid: the date of the payment that covered it, whenever that payment was recorded */
       paidAt?: string
       payee?: components['schemas']['SdkInvoicePayee']
       payer: components['schemas']['SdkInvoicePayer']
@@ -2707,6 +2971,18 @@ export interface components {
       /** @example inv_A1B2C3D4 */
       ref: string
       reference: components['schemas']['SdkInvoicePaymentReference']
+      /** @description Reminders to the payer, oldest first */
+      reminders: components['schemas']['SdkInvoiceReminder'][]
+      /**
+       * The cancelled invoice this one was created in place of
+       * @example inv_E5F6G7H8
+       */
+      replaces?: string
+      /**
+       * Rounding of the total, in minor units, such as öresavrundning to whole kronor. Added after VAT, with no VAT of its own; `amountDue` includes it.
+       * @example -50
+       */
+      roundingAmount?: number
       /** @enum {string} */
       status: 'open' | 'partially_paid' | 'paid' | 'cancelled'
       tax?: components['schemas']['SdkInvoiceTaxTotal'][]
@@ -2716,7 +2992,7 @@ export interface components {
        */
       terms?: number
       updatedAt: string
-      /** @description When the payer first opened it */
+      /** @description When the payer first opened it, on its page or as you reported it */
       viewedAt?: string
     }
     SdkInvoiceTaxTotal: {
@@ -2735,81 +3011,6 @@ export interface components {
        * @example 100000
        */
       taxableAmount: number
-    }
-    SdkManagedMerchantListResponse: {
-      /** @example 50 */
-      limit: number
-      merchants: components['schemas']['SdkManagedMerchantResponse'][]
-      /** @example 0 */
-      offset: number
-      /** @example 1 */
-      total: number
-    }
-    SdkManagedMerchantResponse: {
-      /** @enum {string} */
-      businessType: 'individual' | 'company'
-      /** @description A person has taken ownership of the merchant */
-      claimed: boolean
-      /**
-       * ISO 3166-1 alpha-2
-       * @example SE
-       */
-      country: string
-      createdAt: string
-      /**
-       * Your own id for the business
-       * @example business-42
-       */
-      externalRef: string
-      /** @example Example AB */
-      name: string
-      /** @example 556677-8899 */
-      orgNumber?: string
-      /** @description Where its customers pay it directly */
-      payee?: components['schemas']['SdkMerchantPayee']
-      paymentMethods: components['schemas']['SdkMerchantPaymentMethod'][]
-      /**
-       * The merchant. Send it in `X-SolvaPay-Merchant` to act for it.
-       * @example prov_A1B2C3D4
-       */
-      ref: string
-      /** @example SE556677889901 */
-      vatNumber?: string
-    }
-    SdkMerchantPayee: {
-      accounts: components['schemas']['SdkMerchantPayeeAccount'][]
-      /** @example Example AB */
-      name?: string
-    }
-    SdkMerchantPayeeAccount: {
-      /** @description BIC, for an `iban` account */
-      bic?: string
-      /**
-       * @example se_bankgiro
-       * @enum {string}
-       */
-      scheme: 'se_bankgiro' | 'se_plusgiro' | 'iban'
-      /** @example 5050-1055 */
-      value: string
-    }
-    SdkMerchantPaymentMethod: {
-      /**
-       * What is missing before the method is active
-       * @example [
-       *       "payee"
-       *     ]
-       */
-      requires?: string[]
-      /**
-       * `active` when payers can use it. `unavailable` until what `requires` lists is in place.
-       * @enum {string}
-       */
-      status: 'active' | 'pending' | 'needs_info' | 'unavailable'
-      /**
-       * A way the merchant can be paid. `bank_transfer` today; more types (`mobile_wallet`, `card`) are added later.
-       * @example bank_transfer
-       */
-      type: string
     }
     SdkMerchantResponseDto: {
       /**
@@ -3317,15 +3518,6 @@ export interface components {
        */
       periodStart?: string
     }
-    SetMerchantPayeeDto: {
-      accounts: {
-        bic?: string
-        /** @enum {string} */
-        scheme: 'se_bankgiro' | 'se_plusgiro' | 'iban'
-        value: string
-      }[]
-      name?: string
-    }
     TaxBreakdownDto: {
       /** @description ISO 4217 currency code */
       currency: string
@@ -3499,6 +3691,8 @@ export interface components {
     UpsertInvoiceDto: {
       amountDue: number
       currency: string
+      /** @description The customer who pays, when they are one of your customers. Can be added later, but not changed once set. */
+      customerRef?: string
       dueDate?: string
       externalRef?: string
       issueDate: string
@@ -3509,8 +3703,12 @@ export interface components {
         vatRate: number
       }[]
       number?: string
-      /** @enum {string} */
-      origin: 'books' | 'checkout'
+      /**
+       * Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
+       * @enum {string}
+       */
+      origin: 'books' | 'checkout' | 'api'
+      /** @description Where the payer sends the money. Can be added later, but not changed once set. */
       payee?: {
         accounts?: {
           bic?: string
@@ -3521,7 +3719,6 @@ export interface components {
         name?: string
       }
       payer: {
-        accountRef?: string
         address?: {
           city: string
           country: string
@@ -3542,6 +3739,10 @@ export interface components {
         scheme?: 'se_ocr' | 'no_kid' | 'rf' | 'none'
         value?: string
       }
+      /** @description A cancelled invoice with the same `externalRef`, to create a new invoice in its place. Only needed when creating the new one. */
+      replaces?: string
+      /** @description Rounding of the total, in minor units, such as the Swedish öresavrundning to whole kronor: below one whole unit of the currency, either way. It is added after VAT, carries no VAT, and is not a line. `amountDue` includes it. */
+      roundingAmount?: number
       tax?: {
         amount: number
         rate: number
@@ -3708,11 +3909,6 @@ export interface components {
        * @example true
        */
       livemode: boolean
-      /**
-       * Set only on events delivered to a manager: the merchant you manage that the event happened to (`prov_…`). The merchant's own endpoints receive the same event, with the same `id`, without it.
-       * @example prov_A1B2C3D4
-       */
-      merchant?: string
       /** @description Context about the triggering API request. */
       request: components['schemas']['WebhookEventRequestDto']
       /** @example purchase.created */
@@ -3721,7 +3917,7 @@ export interface components {
     WebhookEventRequestDto: {
       /** @description ID of the API request that triggered the event. */
       id: Record<string, never> | null
-      /** @description Idempotency key of the triggering request. */
+      /** @description Idempotency key of the triggering request. On `invoice.overdue`, which no request triggers, a key that stays the same when the event is sent again. */
       idempotency_key: Record<string, never> | null
     }
     /**
@@ -3759,6 +3955,9 @@ export interface components {
       | 'invoice.issued'
       | 'invoice.partially_paid'
       | 'invoice.paid'
+      | 'invoice.overpaid'
+      | 'invoice.payment_reversed'
+      | 'invoice.overdue'
       | 'invoice.cancelled'
       | 'payout.paid'
       | 'payout.failed'
@@ -4670,14 +4869,15 @@ export interface operations {
     parameters: {
       query?: {
         externalRef?: string
+        number?: string
+        customerRef?: string
         status?: 'open' | 'partially_paid' | 'paid' | 'cancelled'
+        /** @description Only invoices still outstanding after their due date, oldest due date first */
+        overdue?: 'true'
         limit?: number
         offset?: number
       }
-      header?: {
-        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
-        'X-SolvaPay-Merchant'?: string
-      }
+      header?: never
       path?: never
       cookie?: never
     }
@@ -4724,8 +4924,6 @@ export interface operations {
     parameters: {
       query?: never
       header?: {
-        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
-        'X-SolvaPay-Merchant'?: string
         /** @description Required when `externalRef` is absent: a retry with the same key returns the same invoice */
         'idempotency-key'?: string
       }
@@ -4774,7 +4972,7 @@ export interface operations {
           'application/json': components['schemas']['ApiError']
         }
       }
-      /** @description The credentials are not allowed to do this */
+      /** @description The credentials are not allowed to do this, or invoices_not_enabled: invoices are not turned on for this merchant, so a new invoice is refused. Updating one it already has still works */
       403: {
         headers: {
           [name: string]: unknown
@@ -4783,7 +4981,16 @@ export interface operations {
           'application/json': components['schemas']['ApiError']
         }
       }
-      /** @description The invoice is paid or cancelled, or its origin or currency differs */
+      /** @description You have no customer with this `customerRef` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The invoice is paid or cancelled, its origin, currency, payee or customer differs, or the invoice in `replaces` is not a cancelled one with this `externalRef` */
       409: {
         headers: {
           [name: string]: unknown
@@ -4806,10 +5013,7 @@ export interface operations {
   getInvoice: {
     parameters: {
       query?: never
-      header?: {
-        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
-        'X-SolvaPay-Merchant'?: string
-      }
+      header?: never
       path: {
         /** @description Invoice reference */
         ref: string
@@ -4845,6 +5049,137 @@ export interface operations {
         }
       }
       /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  createInvoiceAttempt: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateInvoiceAttemptDto']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceAttempt']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this, or invoices_not_enabled: invoices are not turned on for this merchant, so a new payment is refused. One already started is still returned */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The invoice is paid or cancelled, has no payee account, or bank payments are not available in this environment */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  getInvoiceAttempt: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Invoice reference */
+        ref: string
+        /** @description Attempt reference */
+        attemptRef: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceAttempt']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice or attempt not found */
       404: {
         headers: {
           [name: string]: unknown
@@ -4867,10 +5202,7 @@ export interface operations {
   cancelInvoice: {
     parameters: {
       query?: never
-      header?: {
-        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
-        'X-SolvaPay-Merchant'?: string
-      }
+      header?: never
       path: {
         /** @description Invoice reference */
         ref: string
@@ -4914,7 +5246,7 @@ export interface operations {
           'application/json': components['schemas']['ApiError']
         }
       }
-      /** @description The invoice is paid */
+      /** @description The invoice is paid, or a bank payment on it is on its way */
       409: {
         headers: {
           [name: string]: unknown
@@ -4937,10 +5269,7 @@ export interface operations {
   markInvoiceIssued: {
     parameters: {
       query?: never
-      header?: {
-        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
-        'X-SolvaPay-Merchant'?: string
-      }
+      header?: never
       path: {
         /** @description Invoice reference */
         ref: string
@@ -4988,7 +5317,7 @@ export interface operations {
           'application/json': components['schemas']['ApiError']
         }
       }
-      /** @description The invoice is cancelled, already issued with another id or number, or the id belongs to another invoice */
+      /** @description The invoice is cancelled, already has another id or number, or the id belongs to another invoice */
       409: {
         headers: {
           [name: string]: unknown
@@ -5008,13 +5337,10 @@ export interface operations {
       }
     }
   }
-  recordInvoicePayment: {
+  pauseInvoiceChasing: {
     parameters: {
       query?: never
-      header?: {
-        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
-        'X-SolvaPay-Merchant'?: string
-      }
+      header?: never
       path: {
         /** @description Invoice reference */
         ref: string
@@ -5023,7 +5349,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['RecordInvoicePaymentDto']
+        'application/json': components['schemas']['PauseInvoiceChasingDto']
       }
     }
     responses: {
@@ -5032,7 +5358,16 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['SdkInvoicePaymentResponse']
+          'application/json': components['schemas']['SdkInvoiceResponse']
+        }
+      }
+      /** @description `until` is in the past, or missing for `promised_to_pay` */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
         }
       }
       /** @description Missing or invalid credentials */
@@ -5062,8 +5397,438 @@ export interface operations {
           'application/json': components['schemas']['ApiError']
         }
       }
-      /** @description The invoice is cancelled, or the evidence ref was recorded with another amount */
+      /** @description The invoice is paid or cancelled */
       409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  recordInvoicePayment: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Required when `evidence` is absent: a retry with the same key returns the same payment */
+        'idempotency-key'?: string
+      }
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecordInvoicePaymentDto']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoicePaymentResponse']
+        }
+      }
+      /** @description Invalid payment: paid in the future, in another currency than the invoice's, or with neither `evidence` nor an `idempotency-key` */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The invoice is cancelled, or the evidence ref or idempotency key was recorded with another amount, method or date */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  reverseInvoicePayment: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Invoice reference */
+        ref: string
+        /** @description Payment reference */
+        paymentRef: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReverseInvoicePaymentDto']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoicePaymentReversalResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice or payment not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description SolvaPay took the payment */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  createInvoiceReminder: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description A retry with the same key returns the same reminder */
+        'idempotency-key': string
+      }
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateInvoiceReminderDto']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceReminderResponse']
+        }
+      }
+      /** @description Invalid reminder, or no `idempotency-key` */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description invoice_paid, invoice_cancelled, invoice_payment_in_flight, invoice_chasing_paused (with `reason` and `until`), invoice_reminder_reserved (with `reminderRef` and `reservedAt`), invoice_reminder_too_soon (with `allowedAt`), invoice_reminder_limit (with `limit`) or invoice_idempotency_key_reused */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  releaseInvoiceReminder: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Invoice reference */
+        ref: string
+        /** @description Reminder reference */
+        reminderRef: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceReminderResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice or reminder not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description invoice_reminder_sent: the reminder was sent */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  markInvoiceReminderSent: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Invoice reference */
+        ref: string
+        /** @description Reminder reference */
+        reminderRef: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MarkInvoiceReminderSentDto']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceReminderResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice or reminder not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+    }
+  }
+  resumeInvoiceChasing: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Invoice reference */
+        ref: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SdkInvoiceResponse']
+        }
+      }
+      /** @description Missing or invalid credentials */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The credentials are not allowed to do this */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description Invoice not found */
+      404: {
         headers: {
           [name: string]: unknown
         }
@@ -5085,10 +5850,7 @@ export interface operations {
   markInvoiceViewed: {
     parameters: {
       query?: never
-      header?: {
-        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
-        'X-SolvaPay-Merchant'?: string
-      }
+      header?: never
       path: {
         /** @description Invoice reference */
         ref: string
@@ -5215,10 +5977,7 @@ export interface operations {
   getMerchant: {
     parameters: {
       query?: never
-      header?: {
-        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
-        'X-SolvaPay-Merchant'?: string
-      }
+      header?: never
       path?: never
       cookie?: never
     }
@@ -5252,262 +6011,6 @@ export interface operations {
         }
       }
       /** @description Provider not found in the requested environment. Body includes a `code` (`provider_not_found_in_environment`), the `requestedEnvironment`, and `providerExistsInSandbox` so the SDK / CLI can branch on the recovery path. */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-    }
-  }
-  setMerchantPayee: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description Act for a merchant you manage: its reference (`prov_…`). The request then works on that merchant instead of the one the secret key belongs to. Only routes that list this header accept it; any other route answers 400. A merchant you do not manage answers 404. */
-        'X-SolvaPay-Merchant': string
-      }
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SetMerchantPayeeDto']
-      }
-    }
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['SdkManagedMerchantResponse']
-        }
-      }
-      /** @description Invalid payee, or no `X-SolvaPay-Merchant` header */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description Missing or invalid credentials */
-      401: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description The credentials are not allowed to do this */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description No merchant you manage has this reference */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-    }
-  }
-  listManagedMerchants: {
-    parameters: {
-      query?: {
-        externalRef?: string
-        limit?: number
-        offset?: number
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['SdkManagedMerchantListResponse']
-        }
-      }
-      /** @description Missing or invalid credentials */
-      401: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description The credentials are not allowed to do this */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-    }
-  }
-  createManagedMerchant: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateManagedMerchantDto']
-      }
-    }
-    responses: {
-      /** @description The merchant already made for this externalRef */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['SdkManagedMerchantResponse']
-        }
-      }
-      201: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['SdkManagedMerchantResponse']
-        }
-      }
-      /** @description Invalid merchant */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description Missing or invalid credentials */
-      401: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description A live key: managed merchants are sandbox only for now */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description The externalRef names a merchant you no longer manage */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-    }
-  }
-  getManagedMerchant: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description Merchant reference */
-        ref: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['SdkManagedMerchantResponse']
-        }
-      }
-      /** @description Missing or invalid credentials */
-      401: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description The credentials are not allowed to do this */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiError']
-        }
-      }
-      /** @description No merchant you manage has this reference */
       404: {
         headers: {
           [name: string]: unknown
@@ -5778,6 +6281,15 @@ export interface operations {
           'application/json': components['schemas']['ApiError']
         }
       }
+      /** @description No exchange rate is stored for the payment currency, so nothing was charged. Try again shortly */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
       /** @description Unexpected server error */
       500: {
         headers: {
@@ -5843,6 +6355,15 @@ export interface operations {
       }
       /** @description Payment intent not found */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description No exchange rate is stored for the payment currency, so nothing was changed. Try again shortly */
+      422: {
         headers: {
           [name: string]: unknown
         }
@@ -6226,6 +6747,15 @@ export interface operations {
           'application/json': components['schemas']['ApiError']
         }
       }
+      /** @description The provider already has a product with this name (`code: DUPLICATE_PRODUCT_NAME`) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
       /** @description Unexpected server error */
       500: {
         headers: {
@@ -6341,6 +6871,15 @@ export interface operations {
       }
       /** @description Product not found */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The provider already has a product with this name (`code: DUPLICATE_PRODUCT_NAME`) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -6470,6 +7009,15 @@ export interface operations {
       }
       /** @description Product not found */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The provider already has a product with this name (`code: DUPLICATE_PRODUCT_NAME`) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -6682,6 +7230,15 @@ export interface operations {
           'application/json': components['schemas']['ApiError']
         }
       }
+      /** @description The product already has a plan with this name */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
       /** @description Unexpected server error */
       500: {
         headers: {
@@ -6801,6 +7358,15 @@ export interface operations {
       }
       /** @description Plan or product not found */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
+      /** @description The product already has a plan with this name */
+      409: {
         headers: {
           [name: string]: unknown
         }

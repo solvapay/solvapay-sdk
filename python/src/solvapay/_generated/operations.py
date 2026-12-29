@@ -337,10 +337,12 @@ class AsyncSolvaPayApi:
         self,
         *,
         external_ref: str | None = None,
+        number: str | None = None,
+        customer_ref: str | None = None,
         status: str | None = None,
+        overdue: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        merchant: str | None = None,
     ) -> models.SdkInvoiceListResponse:
         """List invoices
 
@@ -348,8 +350,16 @@ class AsyncSolvaPayApi:
         data = await self._transport.request(
             "GET",
             f"/v1/sdk/invoices",
-            query={"externalRef": external_ref, "status": status, "limit": limit, "offset": offset},
-            headers={"X-SolvaPay-Merchant": merchant},
+            query={
+                "externalRef": external_ref,
+                "number": number,
+                "customerRef": customer_ref,
+                "status": status,
+                "overdue": overdue,
+                "limit": limit,
+                "offset": offset,
+            },
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkInvoiceListResponse, data)
@@ -358,7 +368,6 @@ class AsyncSolvaPayApi:
         self,
         *,
         body: models.UpsertInvoiceDto | dict[str, Any],
-        merchant: str | None = None,
         idempotency_key: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Create or update an invoice
@@ -368,7 +377,7 @@ class AsyncSolvaPayApi:
             "POST",
             f"/v1/sdk/invoices",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant, "idempotency-key": idempotency_key},
+            headers={"idempotency-key": idempotency_key},
             body=encode_body(body),
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
@@ -377,7 +386,6 @@ class AsyncSolvaPayApi:
         self,
         *,
         ref: str,
-        merchant: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Get an invoice
 
@@ -386,16 +394,51 @@ class AsyncSolvaPayApi:
             "GET",
             f"/v1/sdk/invoices/{path_segment(ref)}",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
+
+    async def create_invoice_attempt(
+        self,
+        *,
+        ref: str,
+        body: models.CreateInvoiceAttemptDto | dict[str, Any],
+    ) -> models.SdkInvoiceAttempt:
+        """Start a bank payment on an invoice
+
+        POST /v1/sdk/invoices/{ref}/attempts"""
+        data = await self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/attempts",
+            query={},
+            headers={},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceAttempt, data)
+
+    async def get_invoice_attempt(
+        self,
+        *,
+        ref: str,
+        attempt_ref: str,
+    ) -> models.SdkInvoiceAttempt:
+        """Get a payment attempt on an invoice
+
+        GET /v1/sdk/invoices/{ref}/attempts/{attemptRef}"""
+        data = await self._transport.request(
+            "GET",
+            f"/v1/sdk/invoices/{path_segment(ref)}/attempts/{path_segment(attempt_ref)}",
+            query={},
+            headers={},
+            body=None,
+        )
+        return self._transport.parse(models.SdkInvoiceAttempt, data)
 
     async def cancel_invoice(
         self,
         *,
         ref: str,
-        merchant: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Cancel an invoice
 
@@ -404,7 +447,7 @@ class AsyncSolvaPayApi:
             "POST",
             f"/v1/sdk/invoices/{path_segment(ref)}/cancel",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
@@ -414,7 +457,6 @@ class AsyncSolvaPayApi:
         *,
         ref: str,
         body: models.IssueInvoiceDto | dict[str, Any],
-        merchant: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Report the number the books gave an invoice
 
@@ -423,7 +465,25 @@ class AsyncSolvaPayApi:
             "POST",
             f"/v1/sdk/invoices/{path_segment(ref)}/issued",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceResponse, data)
+
+    async def pause_invoice_chasing(
+        self,
+        *,
+        ref: str,
+        body: models.PauseInvoiceChasingDto | dict[str, Any],
+    ) -> models.SdkInvoiceResponse:
+        """Pause chasing an invoice
+
+        POST /v1/sdk/invoices/{ref}/pause-chasing"""
+        data = await self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/pause-chasing",
+            query={},
+            headers={},
             body=encode_body(body),
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
@@ -433,7 +493,7 @@ class AsyncSolvaPayApi:
         *,
         ref: str,
         body: models.RecordInvoicePaymentDto | dict[str, Any],
-        merchant: str | None = None,
+        idempotency_key: str | None = None,
     ) -> models.SdkInvoicePaymentResponse:
         """Record a payment on an invoice
 
@@ -442,16 +502,107 @@ class AsyncSolvaPayApi:
             "POST",
             f"/v1/sdk/invoices/{path_segment(ref)}/payments",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={"idempotency-key": idempotency_key},
             body=encode_body(body),
         )
         return self._transport.parse(models.SdkInvoicePaymentResponse, data)
+
+    async def reverse_invoice_payment(
+        self,
+        *,
+        ref: str,
+        payment_ref: str,
+        body: models.ReverseInvoicePaymentDto | dict[str, Any],
+    ) -> models.SdkInvoicePaymentReversalResponse:
+        """Reverse a payment on an invoice
+
+        POST /v1/sdk/invoices/{ref}/payments/{paymentRef}/reverse"""
+        data = await self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/payments/{path_segment(payment_ref)}/reverse",
+            query={},
+            headers={},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoicePaymentReversalResponse, data)
+
+    async def create_invoice_reminder(
+        self,
+        *,
+        ref: str,
+        body: models.CreateInvoiceReminderDto | dict[str, Any],
+        idempotency_key: str,
+    ) -> models.SdkInvoiceReminderResponse:
+        """Reserve or record a reminder
+
+        POST /v1/sdk/invoices/{ref}/reminders"""
+        data = await self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/reminders",
+            query={},
+            headers={"idempotency-key": idempotency_key},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceReminderResponse, data)
+
+    async def release_invoice_reminder(
+        self,
+        *,
+        ref: str,
+        reminder_ref: str,
+    ) -> models.SdkInvoiceReminderResponse:
+        """Release a reserved reminder
+
+        POST /v1/sdk/invoices/{ref}/reminders/{reminderRef}/release"""
+        data = await self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/reminders/{path_segment(reminder_ref)}/release",
+            query={},
+            headers={},
+            body=None,
+        )
+        return self._transport.parse(models.SdkInvoiceReminderResponse, data)
+
+    async def mark_invoice_reminder_sent(
+        self,
+        *,
+        ref: str,
+        reminder_ref: str,
+        body: models.MarkInvoiceReminderSentDto | dict[str, Any],
+    ) -> models.SdkInvoiceReminderResponse:
+        """Mark a reminder as sent
+
+        POST /v1/sdk/invoices/{ref}/reminders/{reminderRef}/sent"""
+        data = await self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/reminders/{path_segment(reminder_ref)}/sent",
+            query={},
+            headers={},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceReminderResponse, data)
+
+    async def resume_invoice_chasing(
+        self,
+        *,
+        ref: str,
+    ) -> models.SdkInvoiceResponse:
+        """Resume chasing an invoice
+
+        POST /v1/sdk/invoices/{ref}/resume-chasing"""
+        data = await self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/resume-chasing",
+            query={},
+            headers={},
+            body=None,
+        )
+        return self._transport.parse(models.SdkInvoiceResponse, data)
 
     async def mark_invoice_viewed(
         self,
         *,
         ref: str,
-        merchant: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Mark an invoice as viewed
 
@@ -460,7 +611,7 @@ class AsyncSolvaPayApi:
             "POST",
             f"/v1/sdk/invoices/{path_segment(ref)}/viewed",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
@@ -484,8 +635,6 @@ class AsyncSolvaPayApi:
 
     async def get_merchant(
         self,
-        *,
-        merchant: str | None = None,
     ) -> models.SdkMerchantResponseDto:
         """Get merchant identity for the authenticated provider
 
@@ -494,81 +643,10 @@ class AsyncSolvaPayApi:
             "GET",
             f"/v1/sdk/merchant",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkMerchantResponseDto, data)
-
-    async def set_merchant_payee(
-        self,
-        *,
-        body: models.SetMerchantPayeeDto | dict[str, Any],
-        merchant: str,
-    ) -> models.SdkManagedMerchantResponse:
-        """Set where a managed merchant is paid
-
-        PUT /v1/sdk/merchant/payee"""
-        data = await self._transport.request(
-            "PUT",
-            f"/v1/sdk/merchant/payee",
-            query={},
-            headers={"X-SolvaPay-Merchant": merchant},
-            body=encode_body(body),
-        )
-        return self._transport.parse(models.SdkManagedMerchantResponse, data)
-
-    async def list_managed_merchants(
-        self,
-        *,
-        external_ref: str | None = None,
-        limit: int | None = None,
-        offset: int | None = None,
-    ) -> models.SdkManagedMerchantListResponse:
-        """List the merchants you manage
-
-        GET /v1/sdk/merchants"""
-        data = await self._transport.request(
-            "GET",
-            f"/v1/sdk/merchants",
-            query={"externalRef": external_ref, "limit": limit, "offset": offset},
-            headers={},
-            body=None,
-        )
-        return self._transport.parse(models.SdkManagedMerchantListResponse, data)
-
-    async def create_managed_merchant(
-        self,
-        *,
-        body: models.CreateManagedMerchantDto | dict[str, Any],
-    ) -> models.SdkManagedMerchantResponse:
-        """Create a merchant you manage
-
-        POST /v1/sdk/merchants"""
-        data = await self._transport.request(
-            "POST",
-            f"/v1/sdk/merchants",
-            query={},
-            headers={},
-            body=encode_body(body),
-        )
-        return self._transport.parse(models.SdkManagedMerchantResponse, data)
-
-    async def get_managed_merchant(
-        self,
-        *,
-        ref: str,
-    ) -> models.SdkManagedMerchantResponse:
-        """Get a merchant you manage
-
-        GET /v1/sdk/merchants/{ref}"""
-        data = await self._transport.request(
-            "GET",
-            f"/v1/sdk/merchants/{path_segment(ref)}",
-            query={},
-            headers={},
-            body=None,
-        )
-        return self._transport.parse(models.SdkManagedMerchantResponse, data)
 
     async def record_meter_event(
         self,
@@ -1491,10 +1569,12 @@ class SolvaPayApi:
         self,
         *,
         external_ref: str | None = None,
+        number: str | None = None,
+        customer_ref: str | None = None,
         status: str | None = None,
+        overdue: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
-        merchant: str | None = None,
     ) -> models.SdkInvoiceListResponse:
         """List invoices
 
@@ -1502,8 +1582,16 @@ class SolvaPayApi:
         data = self._transport.request(
             "GET",
             f"/v1/sdk/invoices",
-            query={"externalRef": external_ref, "status": status, "limit": limit, "offset": offset},
-            headers={"X-SolvaPay-Merchant": merchant},
+            query={
+                "externalRef": external_ref,
+                "number": number,
+                "customerRef": customer_ref,
+                "status": status,
+                "overdue": overdue,
+                "limit": limit,
+                "offset": offset,
+            },
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkInvoiceListResponse, data)
@@ -1512,7 +1600,6 @@ class SolvaPayApi:
         self,
         *,
         body: models.UpsertInvoiceDto | dict[str, Any],
-        merchant: str | None = None,
         idempotency_key: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Create or update an invoice
@@ -1522,7 +1609,7 @@ class SolvaPayApi:
             "POST",
             f"/v1/sdk/invoices",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant, "idempotency-key": idempotency_key},
+            headers={"idempotency-key": idempotency_key},
             body=encode_body(body),
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
@@ -1531,7 +1618,6 @@ class SolvaPayApi:
         self,
         *,
         ref: str,
-        merchant: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Get an invoice
 
@@ -1540,16 +1626,51 @@ class SolvaPayApi:
             "GET",
             f"/v1/sdk/invoices/{path_segment(ref)}",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
+
+    def create_invoice_attempt(
+        self,
+        *,
+        ref: str,
+        body: models.CreateInvoiceAttemptDto | dict[str, Any],
+    ) -> models.SdkInvoiceAttempt:
+        """Start a bank payment on an invoice
+
+        POST /v1/sdk/invoices/{ref}/attempts"""
+        data = self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/attempts",
+            query={},
+            headers={},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceAttempt, data)
+
+    def get_invoice_attempt(
+        self,
+        *,
+        ref: str,
+        attempt_ref: str,
+    ) -> models.SdkInvoiceAttempt:
+        """Get a payment attempt on an invoice
+
+        GET /v1/sdk/invoices/{ref}/attempts/{attemptRef}"""
+        data = self._transport.request(
+            "GET",
+            f"/v1/sdk/invoices/{path_segment(ref)}/attempts/{path_segment(attempt_ref)}",
+            query={},
+            headers={},
+            body=None,
+        )
+        return self._transport.parse(models.SdkInvoiceAttempt, data)
 
     def cancel_invoice(
         self,
         *,
         ref: str,
-        merchant: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Cancel an invoice
 
@@ -1558,7 +1679,7 @@ class SolvaPayApi:
             "POST",
             f"/v1/sdk/invoices/{path_segment(ref)}/cancel",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
@@ -1568,7 +1689,6 @@ class SolvaPayApi:
         *,
         ref: str,
         body: models.IssueInvoiceDto | dict[str, Any],
-        merchant: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Report the number the books gave an invoice
 
@@ -1577,7 +1697,25 @@ class SolvaPayApi:
             "POST",
             f"/v1/sdk/invoices/{path_segment(ref)}/issued",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceResponse, data)
+
+    def pause_invoice_chasing(
+        self,
+        *,
+        ref: str,
+        body: models.PauseInvoiceChasingDto | dict[str, Any],
+    ) -> models.SdkInvoiceResponse:
+        """Pause chasing an invoice
+
+        POST /v1/sdk/invoices/{ref}/pause-chasing"""
+        data = self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/pause-chasing",
+            query={},
+            headers={},
             body=encode_body(body),
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
@@ -1587,7 +1725,7 @@ class SolvaPayApi:
         *,
         ref: str,
         body: models.RecordInvoicePaymentDto | dict[str, Any],
-        merchant: str | None = None,
+        idempotency_key: str | None = None,
     ) -> models.SdkInvoicePaymentResponse:
         """Record a payment on an invoice
 
@@ -1596,16 +1734,107 @@ class SolvaPayApi:
             "POST",
             f"/v1/sdk/invoices/{path_segment(ref)}/payments",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={"idempotency-key": idempotency_key},
             body=encode_body(body),
         )
         return self._transport.parse(models.SdkInvoicePaymentResponse, data)
+
+    def reverse_invoice_payment(
+        self,
+        *,
+        ref: str,
+        payment_ref: str,
+        body: models.ReverseInvoicePaymentDto | dict[str, Any],
+    ) -> models.SdkInvoicePaymentReversalResponse:
+        """Reverse a payment on an invoice
+
+        POST /v1/sdk/invoices/{ref}/payments/{paymentRef}/reverse"""
+        data = self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/payments/{path_segment(payment_ref)}/reverse",
+            query={},
+            headers={},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoicePaymentReversalResponse, data)
+
+    def create_invoice_reminder(
+        self,
+        *,
+        ref: str,
+        body: models.CreateInvoiceReminderDto | dict[str, Any],
+        idempotency_key: str,
+    ) -> models.SdkInvoiceReminderResponse:
+        """Reserve or record a reminder
+
+        POST /v1/sdk/invoices/{ref}/reminders"""
+        data = self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/reminders",
+            query={},
+            headers={"idempotency-key": idempotency_key},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceReminderResponse, data)
+
+    def release_invoice_reminder(
+        self,
+        *,
+        ref: str,
+        reminder_ref: str,
+    ) -> models.SdkInvoiceReminderResponse:
+        """Release a reserved reminder
+
+        POST /v1/sdk/invoices/{ref}/reminders/{reminderRef}/release"""
+        data = self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/reminders/{path_segment(reminder_ref)}/release",
+            query={},
+            headers={},
+            body=None,
+        )
+        return self._transport.parse(models.SdkInvoiceReminderResponse, data)
+
+    def mark_invoice_reminder_sent(
+        self,
+        *,
+        ref: str,
+        reminder_ref: str,
+        body: models.MarkInvoiceReminderSentDto | dict[str, Any],
+    ) -> models.SdkInvoiceReminderResponse:
+        """Mark a reminder as sent
+
+        POST /v1/sdk/invoices/{ref}/reminders/{reminderRef}/sent"""
+        data = self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/reminders/{path_segment(reminder_ref)}/sent",
+            query={},
+            headers={},
+            body=encode_body(body),
+        )
+        return self._transport.parse(models.SdkInvoiceReminderResponse, data)
+
+    def resume_invoice_chasing(
+        self,
+        *,
+        ref: str,
+    ) -> models.SdkInvoiceResponse:
+        """Resume chasing an invoice
+
+        POST /v1/sdk/invoices/{ref}/resume-chasing"""
+        data = self._transport.request(
+            "POST",
+            f"/v1/sdk/invoices/{path_segment(ref)}/resume-chasing",
+            query={},
+            headers={},
+            body=None,
+        )
+        return self._transport.parse(models.SdkInvoiceResponse, data)
 
     def mark_invoice_viewed(
         self,
         *,
         ref: str,
-        merchant: str | None = None,
     ) -> models.SdkInvoiceResponse:
         """Mark an invoice as viewed
 
@@ -1614,7 +1843,7 @@ class SolvaPayApi:
             "POST",
             f"/v1/sdk/invoices/{path_segment(ref)}/viewed",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkInvoiceResponse, data)
@@ -1638,8 +1867,6 @@ class SolvaPayApi:
 
     def get_merchant(
         self,
-        *,
-        merchant: str | None = None,
     ) -> models.SdkMerchantResponseDto:
         """Get merchant identity for the authenticated provider
 
@@ -1648,81 +1875,10 @@ class SolvaPayApi:
             "GET",
             f"/v1/sdk/merchant",
             query={},
-            headers={"X-SolvaPay-Merchant": merchant},
+            headers={},
             body=None,
         )
         return self._transport.parse(models.SdkMerchantResponseDto, data)
-
-    def set_merchant_payee(
-        self,
-        *,
-        body: models.SetMerchantPayeeDto | dict[str, Any],
-        merchant: str,
-    ) -> models.SdkManagedMerchantResponse:
-        """Set where a managed merchant is paid
-
-        PUT /v1/sdk/merchant/payee"""
-        data = self._transport.request(
-            "PUT",
-            f"/v1/sdk/merchant/payee",
-            query={},
-            headers={"X-SolvaPay-Merchant": merchant},
-            body=encode_body(body),
-        )
-        return self._transport.parse(models.SdkManagedMerchantResponse, data)
-
-    def list_managed_merchants(
-        self,
-        *,
-        external_ref: str | None = None,
-        limit: int | None = None,
-        offset: int | None = None,
-    ) -> models.SdkManagedMerchantListResponse:
-        """List the merchants you manage
-
-        GET /v1/sdk/merchants"""
-        data = self._transport.request(
-            "GET",
-            f"/v1/sdk/merchants",
-            query={"externalRef": external_ref, "limit": limit, "offset": offset},
-            headers={},
-            body=None,
-        )
-        return self._transport.parse(models.SdkManagedMerchantListResponse, data)
-
-    def create_managed_merchant(
-        self,
-        *,
-        body: models.CreateManagedMerchantDto | dict[str, Any],
-    ) -> models.SdkManagedMerchantResponse:
-        """Create a merchant you manage
-
-        POST /v1/sdk/merchants"""
-        data = self._transport.request(
-            "POST",
-            f"/v1/sdk/merchants",
-            query={},
-            headers={},
-            body=encode_body(body),
-        )
-        return self._transport.parse(models.SdkManagedMerchantResponse, data)
-
-    def get_managed_merchant(
-        self,
-        *,
-        ref: str,
-    ) -> models.SdkManagedMerchantResponse:
-        """Get a merchant you manage
-
-        GET /v1/sdk/merchants/{ref}"""
-        data = self._transport.request(
-            "GET",
-            f"/v1/sdk/merchants/{path_segment(ref)}",
-            query={},
-            headers={},
-            body=None,
-        )
-        return self._transport.parse(models.SdkManagedMerchantResponse, data)
 
     def record_meter_event(
         self,

@@ -182,17 +182,6 @@ export type SaveAutoRechargeResponse = components['schemas']['SaveAutoRechargeRe
  */
 export type SdkMerchantResponse = components['schemas']['SdkMerchantResponseDto']
 
-/**
- * Who a call acts for. A merchant can manage other merchants (see
- * {@link SdkManagedMerchant}) and act for one with its own secret key: name it
- * here by its reference (`prov_…`), and the SDK sends it as the
- * `X-SolvaPay-Merchant` header. Leave it out to act for the key's own merchant.
- */
-export interface ActingFor {
-  /** The reference (`prov_…`) of a merchant you manage. */
-  merchant?: string
-}
-
 /** An invoice (source: the `/v1/sdk/invoices` routes and the `invoice.*` webhooks). */
 export type SdkInvoice = components['schemas']['SdkInvoiceResponse']
 
@@ -205,8 +194,14 @@ export type SdkInvoiceList = components['schemas']['SdkInvoiceListResponse']
 /** The body of `createInvoice`. */
 export type CreateInvoiceRequest = components['schemas']['UpsertInvoiceDto']
 
-/** The filters and page of `listInvoices`. */
-export type ListInvoicesQuery = NonNullable<operations['listInvoices']['parameters']['query']>
+/**
+ * The filters and page of `listInvoices`. `overdue: true` lists the invoices
+ * still outstanding after their due date, oldest due date first.
+ */
+export type ListInvoicesQuery = Omit<
+  NonNullable<operations['listInvoices']['parameters']['query']>,
+  'overdue'
+> & { overdue?: boolean }
 
 /** The body of `recordInvoicePayment`. */
 export type RecordInvoicePaymentRequest = components['schemas']['RecordInvoicePaymentDto']
@@ -217,29 +212,32 @@ export type RecordInvoicePaymentResult = components['schemas']['SdkInvoicePaymen
 /** The body of `markInvoiceIssued`: the number and id the books gave the invoice. */
 export type MarkInvoiceIssuedRequest = components['schemas']['IssueInvoiceDto']
 
-/**
- * A merchant you manage: an ordinary SolvaPay merchant that you created for a
- * business you serve, and act for with your own key until the business claims it.
- */
-export type SdkManagedMerchant = components['schemas']['SdkManagedMerchantResponse']
+/** The body of `reverseInvoicePayment`: why the payment no longer counts. */
+export type ReverseInvoicePaymentRequest = components['schemas']['ReverseInvoicePaymentDto']
 
-/** A page of the merchants you manage, newest first. */
-export type SdkManagedMerchantList = components['schemas']['SdkManagedMerchantListResponse']
+/** The invoice after a reversal, the payment, and whether this call reversed it. */
+export type ReverseInvoicePaymentResult = components['schemas']['SdkInvoicePaymentReversalResponse']
 
-type GeneratedCreateManagedMerchant = components['schemas']['CreateManagedMerchantDto']
+/** A payment SolvaPay takes for an invoice, from start to settled or failed. */
+export type SdkInvoiceAttempt = components['schemas']['SdkInvoiceAttempt']
 
-/** The body of `createManagedMerchant`. `businessType` defaults to `company`. */
-export type CreateManagedMerchantRequest = Omit<GeneratedCreateManagedMerchant, 'businessType'> & {
-  businessType?: GeneratedCreateManagedMerchant['businessType']
-}
+/** The body of `createInvoiceAttempt`. */
+export type CreateInvoiceAttemptRequest = components['schemas']['CreateInvoiceAttemptDto']
 
-/** The filter and page of `listManagedMerchants`. */
-export type ListManagedMerchantsQuery = NonNullable<
-  operations['listManagedMerchants']['parameters']['query']
->
+/** A reminder you are about to send, or sent, about an invoice. */
+export type SdkInvoiceReminder = components['schemas']['SdkInvoiceReminder']
 
-/** The body of `setMerchantPayee`: where the merchant's customers pay it. */
-export type SetMerchantPayeeRequest = components['schemas']['SetMerchantPayeeDto']
+/** The body of `createInvoiceReminder`. */
+export type CreateInvoiceReminderRequest = components['schemas']['CreateInvoiceReminderDto']
+
+/** The body of `markInvoiceReminderSent`. */
+export type MarkInvoiceReminderSentRequest = components['schemas']['MarkInvoiceReminderSentDto']
+
+/** The invoice after a change to a reminder, and the reminder. */
+export type InvoiceReminderResult = components['schemas']['SdkInvoiceReminderResponse']
+
+/** The body of `pauseInvoiceChasing`: why, and for how long, no reminder should go out. */
+export type PauseInvoiceChasingRequest = components['schemas']['PauseInvoiceChasingDto']
 
 /**
  * SDK-facing platform config (source: GET /v1/sdk/platform-config).
@@ -382,71 +380,111 @@ export interface SolvaPayClient {
    * Returns the subset of provider fields safe for browser consumption —
    * used by `<MandateText>`, `<CheckoutSummary>`, and trust signals.
    */
-  getMerchant?(params?: ActingFor): Promise<SdkMerchantResponse>
+  getMerchant?(): Promise<SdkMerchantResponse>
 
   /**
-   * PUT /v1/sdk/merchant/payee: where a merchant you manage is paid, replacing
-   * what was stored. Only for a managed merchant, so `merchant` is required: a
-   * key cannot change its own merchant's payout details this way.
+   * POST /v1/sdk/invoices: creates an invoice, or updates the one with the same
+   * `externalRef` while it is open or partially paid. An invoice without
+   * `externalRef` needs an `idempotencyKey`. SolvaPay sends the payer nothing:
+   * send them the invoice's `pageUrl`, where they can read and pay it.
    */
-  setMerchantPayee?(
-    params: SetMerchantPayeeRequest & Required<ActingFor>,
-  ): Promise<SdkManagedMerchant>
+  createInvoice?(params: CreateInvoiceRequest & { idempotencyKey?: string }): Promise<SdkInvoice>
 
-  /**
-   * POST /v1/sdk/merchants: creates a merchant you manage, for a business you
-   * serve, or returns the one you already made for the same `externalRef`,
-   * unchanged. Sandbox keys only for now.
-   */
-  createManagedMerchant?(params: CreateManagedMerchantRequest): Promise<SdkManagedMerchant>
-
-  /** GET /v1/sdk/merchants: the merchants you manage, newest first. */
-  listManagedMerchants?(params?: ListManagedMerchantsQuery): Promise<SdkManagedMerchantList>
-
-  /** GET /v1/sdk/merchants/{ref}: one merchant you manage. */
-  getManagedMerchant?(params: { ref: string }): Promise<SdkManagedMerchant>
-
-  /**
-   * POST /v1/sdk/invoices: records an invoice. Calling it again with the same
-   * `externalRef` (an invoice from the books) or the same `idempotencyKey` (one
-   * from a checkout) returns the invoice already recorded; different content
-   * for the same invoice is refused with a 409.
-   */
-  createInvoice?(
-    params: CreateInvoiceRequest & ActingFor & { idempotencyKey?: string },
-  ): Promise<SdkInvoice>
-
-  /** GET /v1/sdk/invoices: invoices, newest first, optionally by `externalRef` or `status`. */
-  listInvoices?(params?: ListInvoicesQuery & ActingFor): Promise<SdkInvoiceList>
+  /** GET /v1/sdk/invoices: your invoices, newest first, optionally filtered. */
+  listInvoices?(params?: ListInvoicesQuery): Promise<SdkInvoiceList>
 
   /** GET /v1/sdk/invoices/{ref}: one invoice. */
-  getInvoice?(params: { ref: string } & ActingFor): Promise<SdkInvoice>
+  getInvoice?(params: { ref: string }): Promise<SdkInvoice>
+
+  /**
+   * POST /v1/sdk/invoices/{ref}/issued: your books gave an invoice that started at
+   * a checkout or through the API its id and number. Reporting the same values
+   * again changes nothing; other values are refused.
+   */
+  markInvoiceIssued?(params: MarkInvoiceIssuedRequest & { ref: string }): Promise<SdkInvoice>
+
+  /** POST /v1/sdk/invoices/{ref}/viewed: the payer opened the invoice in your app. */
+  markInvoiceViewed?(params: { ref: string }): Promise<SdkInvoice>
+
+  /**
+   * POST /v1/sdk/invoices/{ref}/cancel: cancels an invoice. Cancelling one again
+   * changes nothing. Refused with a 409 when it is paid (`invoice_paid`) or a bank
+   * payment is on its way (`invoice_payment_in_flight`).
+   */
+  cancelInvoice?(params: { ref: string }): Promise<SdkInvoice>
 
   /**
    * POST /v1/sdk/invoices/{ref}/payments: records a payment made outside
    * SolvaPay, such as a bank transfer seen in the books. The same `evidence.ref`
-   * twice records it once: the second call answers `recorded: false`.
+   * twice records it once: the second call answers `recorded: false`. A payment
+   * without `evidence` needs an `idempotencyKey`, which works the same way.
    */
   recordInvoicePayment?(
-    params: RecordInvoicePaymentRequest & { ref: string } & ActingFor,
+    params: RecordInvoicePaymentRequest & { ref: string; idempotencyKey?: string },
   ): Promise<RecordInvoicePaymentResult>
 
   /**
-   * POST /v1/sdk/invoices/{ref}/issued: the books gave a checkout invoice its
-   * number. Reporting the same values again is a no-op; other values are refused.
+   * POST /v1/sdk/invoices/{ref}/payments/{paymentRef}/reverse: takes back a payment
+   * you recorded, for example one entered with the wrong amount. It stays on the
+   * invoice, marked, and no longer counts, so a paid invoice can be open again. A
+   * payment SolvaPay took is refused with a 409 `invoice_payment_not_reversible`.
    */
-  markInvoiceIssued?(
-    params: MarkInvoiceIssuedRequest & { ref: string } & ActingFor,
-  ): Promise<SdkInvoice>
-
-  /** POST /v1/sdk/invoices/{ref}/viewed: the payer opened the invoice. */
-  markInvoiceViewed?(params: { ref: string } & ActingFor): Promise<SdkInvoice>
+  reverseInvoicePayment?(
+    params: ReverseInvoicePaymentRequest & { ref: string; paymentRef: string },
+  ): Promise<ReverseInvoicePaymentResult>
 
   /**
-   * POST /v1/sdk/invoices/{ref}/cancel: cancels an invoice. Cancelling one again
-   * is a no-op; a paid invoice is refused with a 409 `invoice_paid`.
+   * POST /v1/sdk/invoices/{ref}/attempts: starts a bank payment for what remains.
+   * Send the payer to `redirectUrl`. An invoice has one attempt at a time: starting
+   * again returns the one in progress. Sandbox only for now; a live key is refused
+   * with a 409 `bank_payment_unavailable`.
    */
-  cancelInvoice?(params: { ref: string } & ActingFor): Promise<SdkInvoice>
+  createInvoiceAttempt?(
+    params: CreateInvoiceAttemptRequest & { ref: string },
+  ): Promise<SdkInvoiceAttempt>
+
+  /**
+   * GET /v1/sdk/invoices/{ref}/attempts/{attemptRef}: how a payment attempt stands.
+   * `processing` means the bank accepted it; the invoice is paid only once it is
+   * `succeeded`.
+   */
+  getInvoiceAttempt?(params: { ref: string; attemptRef: string }): Promise<SdkInvoiceAttempt>
+
+  /**
+   * POST /v1/sdk/invoices/{ref}/reminders: reserves a reminder before you send it
+   * yourself; SolvaPay sends the payer nothing. Refused with a 409 when it should
+   * not go out, for example because the invoice is paid, reminders are paused, or
+   * one was sent in the last 24 hours. Send your message only when the reminder is
+   * `reserved`, then call `markInvoiceReminderSent`, or `releaseInvoiceReminder`
+   * if it did not go out. With `sentAt`, records one that already went out.
+   */
+  createInvoiceReminder?(
+    params: CreateInvoiceReminderRequest & { ref: string; idempotencyKey: string },
+  ): Promise<InvoiceReminderResult>
+
+  /** POST /v1/sdk/invoices/{ref}/reminders/{reminderRef}/sent: your reminder went out. */
+  markInvoiceReminderSent?(
+    params: MarkInvoiceReminderSentRequest & { ref: string; reminderRef: string },
+  ): Promise<InvoiceReminderResult>
+
+  /**
+   * POST /v1/sdk/invoices/{ref}/reminders/{reminderRef}/release: gives up a reserved
+   * reminder that was not sent, so another can be reserved.
+   */
+  releaseInvoiceReminder?(params: {
+    ref: string
+    reminderRef: string
+  }): Promise<InvoiceReminderResult>
+
+  /**
+   * POST /v1/sdk/invoices/{ref}/pause-chasing: puts reminders on hold, for example
+   * during a dispute: none can be reserved until the pause ends. It ends by itself
+   * after `until`, or when you call `resumeInvoiceChasing`. The payer can still pay.
+   */
+  pauseInvoiceChasing?(params: PauseInvoiceChasingRequest & { ref: string }): Promise<SdkInvoice>
+
+  /** POST /v1/sdk/invoices/{ref}/resume-chasing: ends the pause. */
+  resumeInvoiceChasing?(params: { ref: string }): Promise<SdkInvoice>
 
   /**
    * SDK-facing platform config (GET /v1/sdk/platform-config).
