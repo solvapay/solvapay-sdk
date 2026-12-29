@@ -45,16 +45,23 @@ export type WebhookEventObjectMap = {
   'invoice.issued': InvoiceWebhookObject
   'invoice.partially_paid': InvoiceWebhookObject
   'invoice.paid': InvoiceWebhookObject
+  'invoice.overpaid': InvoiceWebhookObject
+  'invoice.payment_reversed': InvoiceWebhookObject
+  'invoice.overdue': InvoiceWebhookObject
   'invoice.cancelled': InvoiceWebhookObject
 }
 
 /**
  * What an event carries in `data` beside `object`, for the events that carry more.
- * An invoice payment event names the payment that changed the invoice, when one did.
+ * An invoice payment event names the payment that changed the invoice, when one did:
+ * a lower amount due, such as after a credit note, can also make it paid or overpaid.
+ * `invoice.payment_reversed` always names the payment, with its `reversal`.
  */
 export type WebhookEventDataExtrasMap = {
   'invoice.partially_paid': { payment?: components['schemas']['SdkInvoicePayment'] }
   'invoice.paid': { payment?: components['schemas']['SdkInvoicePayment'] }
+  'invoice.overpaid': { payment?: components['schemas']['SdkInvoicePayment'] }
+  'invoice.payment_reversed': { payment: components['schemas']['SdkInvoicePayment'] }
 }
 
 type WebhookDataExtrasForType<TType extends WebhookEventType> =
@@ -73,12 +80,6 @@ export type WebhookEventForType<TType extends WebhookEventType> = {
     previous_attributes: Record<string, unknown> | null
   } & WebhookDataExtrasForType<TType>
   livemode: boolean
-  /**
-   * Set only on an event delivered to a manager: the merchant you manage that the
-   * event happened to (`prov_…`). The merchant's own endpoints receive the same
-   * event, with the same `id`, without it.
-   */
-  merchant?: components['schemas']['WebhookEventDto']['merchant']
   request: {
     id: string | null
     idempotency_key: string | null

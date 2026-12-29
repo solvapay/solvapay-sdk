@@ -38,7 +38,6 @@ export type {
   CreditActivityEntry,
   CreditActivityResult,
   GetHistoryResult,
-  ActingFor,
   SdkInvoice,
   SdkInvoicePayment,
   SdkInvoiceList,
@@ -47,11 +46,15 @@ export type {
   RecordInvoicePaymentRequest,
   RecordInvoicePaymentResult,
   MarkInvoiceIssuedRequest,
-  SdkManagedMerchant,
-  SdkManagedMerchantList,
-  CreateManagedMerchantRequest,
-  ListManagedMerchantsQuery,
-  SetMerchantPayeeRequest,
+  ReverseInvoicePaymentRequest,
+  ReverseInvoicePaymentResult,
+  SdkInvoiceAttempt,
+  CreateInvoiceAttemptRequest,
+  SdkInvoiceReminder,
+  CreateInvoiceReminderRequest,
+  MarkInvoiceReminderSentRequest,
+  InvoiceReminderResult,
+  PauseInvoiceChasingRequest,
 } from './client'
 // Re-export SolvaPayClient interface from types/client.ts
 export type { SolvaPayClient } from './client'

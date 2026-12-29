@@ -846,19 +846,42 @@ class CreateCustomerSessionResponse(BaseModel):
     """
 
 
-class CreateManagedMerchantDto(BaseModel):
+class CreateInvoiceAttemptDto(BaseModel):
     model_config = ConfigDict(
         extra="allow",
         populate_by_name=True,
     )
-    business_type: Annotated[
-        Literal["individual", "company"] | str, Field(alias="businessType")
-    ] = "company"
-    country: Annotated[str, Field(pattern="^[A-Z]{2}$")]
-    external_ref: Annotated[str, Field(alias="externalRef", max_length=50, min_length=1)]
-    name: Annotated[str, Field(max_length=200, min_length=1)]
-    org_number: Annotated[str | None, Field(alias="orgNumber", max_length=40, min_length=1)] = None
-    vat_number: Annotated[str | None, Field(alias="vatNumber", max_length=40, min_length=1)] = None
+    method: Literal["bank_payment"] | str
+    return_url: Annotated[str, Field(alias="returnUrl")]
+
+
+class CreateInvoiceReminderDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    channel: Literal["email", "sms", "phone", "letter", "other"] | str
+    """
+    How it is sent
+    """
+    level: Literal["friendly", "firm", "final"] | str
+    """
+    The tone of the reminder
+    """
+    sent_at: Annotated[
+        str | None,
+        Field(
+            alias="sentAt",
+            pattern="^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+        ),
+    ] = None
+    """
+    Leave out to reserve a reminder you are about to send. Set it to record one that already went out
+    """
+    to: Annotated[str | None, Field(max_length=320, min_length=1)] = None
+    """
+    The address or number the reminder goes to
+    """
 
 
 class AutoRecharge(BaseModel):
@@ -1540,6 +1563,27 @@ class LimitResponse(BaseModel):
     """
 
 
+class MarkInvoiceReminderSentDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    sent_at: Annotated[
+        str | None,
+        Field(
+            alias="sentAt",
+            pattern="^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+        ),
+    ] = None
+    """
+    When it was sent. Now when left out
+    """
+    to: Annotated[str | None, Field(max_length=320, min_length=1)] = None
+    """
+    The address or number the reminder goes to
+    """
+
+
 class Options18(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1758,6 +1802,19 @@ class OneTimePurchaseInfo(BaseModel):
     """
 
 
+class PauseInvoiceChasingDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    note: Annotated[str | None, Field(max_length=500, min_length=1)] = None
+    reason: Literal["dispute", "promised_to_pay", "other"] | str
+    until: str | None = None
+    """
+    The last day of the pause, in UTC. Required for `promised_to_pay`
+    """
+
+
 class Plan2(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1970,6 +2027,10 @@ class RecordBulkMeterEventsZodDto(BaseModel):
 
 
 class Evidence(BaseModel):
+    """
+    The payment's id where you saw it, such as in your bank or books. Without it, send an `idempotency-key` header
+    """
+
     model_config = ConfigDict(
         extra="allow",
         populate_by_name=True,
@@ -1985,6 +2046,9 @@ class PaidAt(RootModel[str]):
             pattern="^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
         ),
     ]
+    """
+    When the money was paid, as a date or a date and time. Not in the future
+    """
 
 
 class RecordInvoicePaymentDto(BaseModel):
@@ -1993,9 +2057,19 @@ class RecordInvoicePaymentDto(BaseModel):
         populate_by_name=True,
     )
     amount: Annotated[int, Field(ge=1, le=9007199254740991)]
-    evidence: Evidence
+    currency: str | None = None
+    """
+    Refused when it is not the invoice's currency
+    """
+    evidence: Evidence | None = None
+    """
+    The payment's id where you saw it, such as in your bank or books. Without it, send an `idempotency-key` header
+    """
     method: Literal["bank_transfer", "mobile_wallet", "card", "bank_payment", "other"] | str
     paid_at: Annotated[PaidAt | str, Field(alias="paidAt")]
+    """
+    When the money was paid, as a date or a date and time. Not in the future
+    """
 
 
 class RecordMeterEventZodDto(BaseModel):
@@ -2009,6 +2083,15 @@ class RecordMeterEventZodDto(BaseModel):
     properties: dict[str, Any] | None = None
     timestamp: str | None = None
     value: int | float | None = None
+
+
+class ReverseInvoicePaymentDto(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    note: Annotated[str | None, Field(max_length=500, min_length=1)] = None
+    reason: Literal["entered_in_error", "duplicate", "returned"] | str
 
 
 class SdkInvoiceAddress(BaseModel):
@@ -2025,6 +2108,81 @@ class SdkInvoiceAddress(BaseModel):
     line2: str | None = None
     postal_code: Annotated[str, Field(alias="postalCode")]
     region: str | None = None
+
+
+class SdkInvoiceAttempt(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    accepted_at: Annotated[str | None, Field(alias="acceptedAt")] = None
+    """
+    When the bank accepted the payment
+    """
+    amount: Annotated[int | float, Field(examples=[125000])]
+    """
+    What remained to pay when it started, in minor units
+    """
+    created_at: Annotated[str, Field(alias="createdAt")]
+    currency: Annotated[str, Field(examples=["SEK"])]
+    expires_at: Annotated[str, Field(alias="expiresAt")]
+    """
+    When a waiting attempt expires
+    """
+    failure_code: Annotated[str | None, Field(alias="failureCode", examples=["payer_rejected"])] = (
+        None
+    )
+    failure_message: Annotated[str | None, Field(alias="failureMessage")] = None
+    invoice_ref: Annotated[str, Field(alias="invoiceRef", examples=["inv_A1B2C3D4"])]
+    method: Annotated[Literal["bank_payment"] | str, Field(examples=["bank_payment"])]
+    payment_ref: Annotated[str | None, Field(alias="paymentRef", examples=["pay_A1B2C3D4"])] = None
+    """
+    The payment recorded on the invoice
+    """
+    redirect_url: Annotated[str | None, Field(alias="redirectUrl")] = None
+    """
+    SolvaPay's payment page for the attempt: send the payer here. It sends them on to their bank, and shows how the payment stands when they come back. Present while `awaiting_payer` or `processing`.
+    """
+    ref: Annotated[str, Field(examples=["att_A1B2C3D4"])]
+    return_url: Annotated[str, Field(alias="returnUrl")]
+    settled_at: Annotated[str | None, Field(alias="settledAt")] = None
+    """
+    When the money reached the payee
+    """
+    status: (
+        Literal[
+            "awaiting_payer",
+            "processing",
+            "succeeded",
+            "failed",
+            "expired",
+            "cancelled",
+            "needs_review",
+        ]
+        | str
+    )
+    """
+    `awaiting_payer` until the payer decides at their bank. `processing`: the payer approved and the bank accepted the payment; the money is on its way and not on the invoice yet. A company account that needs a second signature stays here until the second person signs. `succeeded`: the money reached the payee and the payment is on the invoice (`paymentRef`). `failed`, `expired`, `cancelled`: no money moved. `needs_review`: the money moved but could not be recorded on the invoice.
+    """
+    updated_at: Annotated[str, Field(alias="updatedAt")]
+
+
+class SdkInvoiceChasingPause(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    active: bool
+    """
+    False once its last day has passed
+    """
+    note: str | None = None
+    paused_at: Annotated[str, Field(alias="pausedAt")]
+    reason: Literal["dispute", "promised_to_pay", "other"] | str
+    until: Annotated[str | None, Field(examples=["2027-01-25"])] = None
+    """
+    The last day of the pause, in UTC
+    """
 
 
 class SdkInvoiceLine(BaseModel):
@@ -2103,6 +2261,42 @@ class SdkInvoicePaymentReference(BaseModel):
     """
 
 
+class SdkInvoicePaymentReversal(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    note: str | None = None
+    reason: Literal["entered_in_error", "duplicate", "returned"] | str
+    reversed_at: Annotated[str, Field(alias="reversedAt")]
+
+
+class SdkInvoiceReminder(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    amount_remaining: Annotated[int | float, Field(alias="amountRemaining", examples=[125000])]
+    """
+    What remained to pay when it was created
+    """
+    channel: Literal["email", "sms", "phone", "letter", "other"] | str
+    days_overdue: Annotated[int | float, Field(alias="daysOverdue", examples=[3])]
+    """
+    Days past the due date when it was reserved, or sent if recorded afterwards
+    """
+    level: Literal["friendly", "firm", "final"] | str
+    ref: Annotated[str, Field(examples=["rem_A1B2C3D4"])]
+    released_at: Annotated[str | None, Field(alias="releasedAt")] = None
+    reserved_at: Annotated[str | None, Field(alias="reservedAt")] = None
+    sent_at: Annotated[str | None, Field(alias="sentAt")] = None
+    status: Literal["reserved", "sent", "released"] | str
+    """
+    `reserved`: about to be sent. `sent`: it went out. `released`: the reservation was given up
+    """
+    to: Annotated[str | None, Field(examples=["ap@acme.example"])] = None
+
+
 class SdkInvoiceTaxTotal(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -2119,40 +2313,6 @@ class SdkInvoiceTaxTotal(BaseModel):
     taxable_amount: Annotated[int | float, Field(alias="taxableAmount", examples=[100000])]
     """
     Amount before VAT, in minor units
-    """
-
-
-class SdkMerchantPayeeAccount(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-        populate_by_name=True,
-    )
-    bic: str | None = None
-    """
-    BIC, for an `iban` account
-    """
-    scheme: Annotated[
-        Literal["se_bankgiro", "se_plusgiro", "iban"] | str, Field(examples=["se_bankgiro"])
-    ]
-    value: Annotated[str, Field(examples=["5050-1055"])]
-
-
-class SdkMerchantPaymentMethod(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-        populate_by_name=True,
-    )
-    requires: Annotated[list[str] | None, Field(examples=[["payee"]])] = None
-    """
-    What is missing before the method is active
-    """
-    status: Literal["active", "pending", "needs_info", "unavailable"] | str
-    """
-    `active` when payers can use it. `unavailable` until what `requires` lists is in place.
-    """
-    type: Annotated[str, Field(examples=["bank_transfer"])]
-    """
-    A way the merchant can be paid. `bank_transfer` today; more types (`mobile_wallet`, `card`) are added later.
     """
 
 
@@ -2598,25 +2758,6 @@ class SdkUsagePeriodDto(BaseModel):
     """
 
 
-class Account(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-        populate_by_name=True,
-    )
-    bic: Annotated[str | None, Field(pattern="^[A-Z0-9]{8}([A-Z0-9]{3})?$")] = None
-    scheme: Literal["se_bankgiro", "se_plusgiro", "iban"] | str
-    value: Annotated[str, Field(max_length=40, min_length=1)]
-
-
-class SetMerchantPayeeDto(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-        populate_by_name=True,
-    )
-    accounts: Annotated[list[Account], Field(max_length=5, min_length=1)]
-    name: Annotated[str | None, Field(max_length=200, min_length=1)] = None
-
-
 class TaxBreakdownDto(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -2883,7 +3024,21 @@ class Line(BaseModel):
     vat_rate: Annotated[int | float, Field(alias="vatRate", ge=0.0, le=100.0)]
 
 
+class Account(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    bic: Annotated[str | None, Field(pattern="^[A-Z0-9]{8}([A-Z0-9]{3})?$")] = None
+    scheme: Literal["se_bankgiro", "se_plusgiro", "iban"] | str
+    value: Annotated[str, Field(max_length=40, min_length=1)]
+
+
 class Payee(BaseModel):
+    """
+    Where the payer sends the money. Can be added later, but not changed once set.
+    """
+
     model_config = ConfigDict(
         extra="allow",
         populate_by_name=True,
@@ -2909,9 +3064,6 @@ class Payer(BaseModel):
     model_config = ConfigDict(
         extra="allow",
         populate_by_name=True,
-    )
-    account_ref: Annotated[str | None, Field(alias="accountRef", max_length=40, min_length=1)] = (
-        None
     )
     address: Address | None = None
     country: Annotated[str | None, Field(pattern="^[A-Z]{2}$")] = None
@@ -2955,6 +3107,12 @@ class UpsertInvoiceDto(BaseModel):
     )
     amount_due: Annotated[int, Field(alias="amountDue", ge=1, le=9007199254740991)]
     currency: str
+    customer_ref: Annotated[
+        str | None, Field(alias="customerRef", max_length=20, pattern="^cus_[A-Z0-9]+$")
+    ] = None
+    """
+    The customer who pays, when they are one of your customers. Can be added later, but not changed once set.
+    """
     due_date: Annotated[str | None, Field(alias="dueDate")] = None
     external_ref: Annotated[str | None, Field(alias="externalRef", max_length=50, min_length=1)] = (
         None
@@ -2962,10 +3120,26 @@ class UpsertInvoiceDto(BaseModel):
     issue_date: Annotated[str, Field(alias="issueDate")]
     lines: Annotated[list[Line] | None, Field(max_length=200, min_length=1)] = None
     number: Annotated[str | None, Field(max_length=40, min_length=1)] = None
-    origin: Literal["books", "checkout"] | str
+    origin: Literal["books", "checkout", "api"] | str
+    """
+    Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
+    """
     payee: Payee | None = None
+    """
+    Where the payer sends the money. Can be added later, but not changed once set.
+    """
     payer: Payer
     reference: Reference
+    replaces: Annotated[str | None, Field(max_length=20, pattern="^inv_[A-Z0-9]+$")] = None
+    """
+    A cancelled invoice with the same `externalRef`, to create a new invoice in its place. Only needed when creating the new one.
+    """
+    rounding_amount: Annotated[
+        int | None, Field(alias="roundingAmount", ge=-9007199254740991, le=9007199254740991)
+    ] = None
+    """
+    Rounding of the total, in minor units, such as the Swedish öresavrundning to whole kronor: below one whole unit of the currency, either way. It is added after VAT, carries no VAT, and is not a line. `amountDue` includes it.
+    """
     tax: Annotated[list[TaxItem] | None, Field(max_length=20)] = None
     terms: Annotated[int | None, Field(ge=0, le=365)] = None
 
@@ -3188,7 +3362,7 @@ class WebhookEventRequestDto(BaseModel):
     """
     idempotency_key: Annotated[dict[str, Any] | None, Field(...)]
     """
-    Idempotency key of the triggering request.
+    Idempotency key of the triggering request. On `invoice.overdue`, which no request triggers, a key that stays the same when the event is sent again.
     """
 
 
@@ -3225,6 +3399,9 @@ class WebhookEventType(
             "invoice.issued",
             "invoice.partially_paid",
             "invoice.paid",
+            "invoice.overpaid",
+            "invoice.payment_reversed",
+            "invoice.overdue",
             "invoice.cancelled",
             "payout.paid",
             "payout.failed",
@@ -3283,6 +3460,9 @@ class WebhookEventType(
             "invoice.issued",
             "invoice.partially_paid",
             "invoice.paid",
+            "invoice.overpaid",
+            "invoice.payment_reversed",
+            "invoice.overdue",
             "invoice.cancelled",
             "payout.paid",
             "payout.failed",
@@ -3661,8 +3841,18 @@ class SdkInvoicePayment(BaseModel):
     evidence: SdkInvoicePaymentEvidence | None = None
     method: Literal["bank_transfer", "mobile_wallet", "card", "bank_payment", "other"] | str
     paid_at: Annotated[str, Field(alias="paidAt")]
+    """
+    When the money was paid
+    """
     recorded_at: Annotated[str, Field(alias="recordedAt")]
+    """
+    When the payment was recorded
+    """
     ref: Annotated[str, Field(examples=["pay_A1B2C3D4"])]
+    reversal: SdkInvoicePaymentReversal | None = None
+    """
+    Present when the payment was reversed: it no longer counts on the invoice
+    """
     source: Literal["solvapay", "external"] | str
 
 
@@ -3698,8 +3888,22 @@ class SdkInvoiceResponse(BaseModel):
     amount_paid: Annotated[int | float, Field(alias="amountPaid", examples=[0])]
     amount_remaining: Annotated[int | float, Field(alias="amountRemaining", examples=[125000])]
     cancelled_at: Annotated[str | None, Field(alias="cancelledAt")] = None
+    chasing_pause: Annotated[SdkInvoiceChasingPause | None, Field(alias="chasingPause")] = None
+    """
+    Holds off reminders while `active`
+    """
     created_at: Annotated[str, Field(alias="createdAt")]
     currency: Annotated[str, Field(examples=["SEK"])]
+    customer_ref: Annotated[str | None, Field(alias="customerRef", examples=["cus_A1B2C3D4"])] = (
+        None
+    )
+    """
+    The customer who pays
+    """
+    days_overdue: Annotated[int | float, Field(alias="daysOverdue", examples=[0])]
+    """
+    Days past the due date; 0 unless it is overdue
+    """
     due_date: Annotated[str, Field(alias="dueDate", examples=["2026-12-31"])]
     external_ref: Annotated[str | None, Field(alias="externalRef", examples=["1042"])] = None
     """
@@ -3712,7 +3916,10 @@ class SdkInvoiceResponse(BaseModel):
     """
     lines: list[SdkInvoiceLine] | None = None
     number: Annotated[str | None, Field(examples=["1042"])] = None
-    origin: Literal["books", "checkout"] | str
+    origin: Literal["books", "checkout", "api"] | str
+    """
+    Where the invoice started: `books` (your accounting system), `checkout` (a SolvaPay checkout) or `api` (your own app, through this API)
+    """
     overdue: bool
     """
     Still outstanding after its due date
@@ -3721,7 +3928,17 @@ class SdkInvoiceResponse(BaseModel):
     """
     More was paid than was due
     """
+    page_url: Annotated[
+        str | None,
+        Field(alias="pageUrl", examples=["https://customer.solvapay.com/pay/invoice/page/ivp_…"]),
+    ] = None
+    """
+    A page where the payer reads the invoice, sees whether it is paid, and pays what remains. The link stays the same and keeps working, so it can go in the invoice and in every reminder. Anyone with it can see the invoice
+    """
     paid_at: Annotated[str | None, Field(alias="paidAt")] = None
+    """
+    When it was paid: the date of the payment that covered it, whenever that payment was recorded
+    """
     payee: SdkInvoicePayee | None = None
     payer: SdkInvoicePayer
     payment_options: Annotated[list[SdkInvoicePaymentOption], Field(alias="paymentOptions")]
@@ -3731,6 +3948,18 @@ class SdkInvoiceResponse(BaseModel):
     payments: list[SdkInvoicePayment]
     ref: Annotated[str, Field(examples=["inv_A1B2C3D4"])]
     reference: SdkInvoicePaymentReference
+    reminders: list[SdkInvoiceReminder]
+    """
+    Reminders to the payer, oldest first
+    """
+    replaces: Annotated[str | None, Field(examples=["inv_E5F6G7H8"])] = None
+    """
+    The cancelled invoice this one was created in place of
+    """
+    rounding_amount: Annotated[int | float | None, Field(alias="roundingAmount", examples=[-50])] = None
+    """
+    Rounding of the total, in minor units, such as öresavrundning to whole kronor. Added after VAT, with no VAT of its own; `amountDue` includes it.
+    """
     status: Literal["open", "partially_paid", "paid", "cancelled"] | str
     tax: list[SdkInvoiceTaxTotal] | None = None
     terms: Annotated[int | float | None, Field(examples=[30])] = None
@@ -3740,17 +3969,8 @@ class SdkInvoiceResponse(BaseModel):
     updated_at: Annotated[str, Field(alias="updatedAt")]
     viewed_at: Annotated[str | None, Field(alias="viewedAt")] = None
     """
-    When the payer first opened it
+    When the payer first opened it, on its page or as you reported it
     """
-
-
-class SdkMerchantPayee(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-        populate_by_name=True,
-    )
-    accounts: list[SdkMerchantPayeeAccount]
-    name: Annotated[str | None, Field(examples=["Example AB"])] = None
 
 
 class SdkPurchaseResponse(BaseModel):
@@ -3964,10 +4184,6 @@ class WebhookEventDto(BaseModel):
     """
     True for live-mode events, false for sandbox.
     """
-    merchant: Annotated[str | None, Field(examples=["prov_A1B2C3D4"])] = None
-    """
-    Set only on events delivered to a manager: the merchant you manage that the event happened to (`prov_…`). The merchant's own endpoints receive the same event, with the same `id`, without it.
-    """
     request: WebhookEventRequestDto
     """
     Context about the triggering API request.
@@ -4138,41 +4354,30 @@ class SdkInvoicePaymentResponse(BaseModel):
     payment: SdkInvoicePayment
     recorded: bool
     """
-    False when a payment with the same evidence ref was already recorded
+    False when a payment with the same evidence ref, or idempotency key, was already recorded
     """
 
 
-class SdkManagedMerchantResponse(BaseModel):
+class SdkInvoicePaymentReversalResponse(BaseModel):
     model_config = ConfigDict(
         extra="allow",
         populate_by_name=True,
     )
-    business_type: Annotated[Literal["individual", "company"] | str, Field(alias="businessType")]
-    claimed: bool
+    invoice: SdkInvoiceResponse
+    payment: SdkInvoicePayment
+    reversed: bool
     """
-    A person has taken ownership of the merchant
+    False when the payment was already reversed
     """
-    country: Annotated[str, Field(examples=["SE"])]
-    """
-    ISO 3166-1 alpha-2
-    """
-    created_at: Annotated[str, Field(alias="createdAt")]
-    external_ref: Annotated[str, Field(alias="externalRef", examples=["business-42"])]
-    """
-    Your own id for the business
-    """
-    name: Annotated[str, Field(examples=["Example AB"])]
-    org_number: Annotated[str | None, Field(alias="orgNumber", examples=["556677-8899"])] = None
-    payee: SdkMerchantPayee | None = None
-    """
-    Where its customers pay it directly
-    """
-    payment_methods: Annotated[list[SdkMerchantPaymentMethod], Field(alias="paymentMethods")]
-    ref: Annotated[str, Field(examples=["prov_A1B2C3D4"])]
-    """
-    The merchant. Send it in `X-SolvaPay-Merchant` to act for it.
-    """
-    vat_number: Annotated[str | None, Field(alias="vatNumber", examples=["SE556677889901"])] = None
+
+
+class SdkInvoiceReminderResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    invoice: SdkInvoiceResponse
+    reminder: SdkInvoiceReminder
 
 
 class WebhookEventCategoryDto(BaseModel):
@@ -4222,14 +4427,3 @@ class ProcessPaymentIntentResponse(
 
 class ListWebhookEventTypesResponse(RootModel[list[WebhookEventCategoryDto]]):
     root: list[WebhookEventCategoryDto]
-
-
-class SdkManagedMerchantListResponse(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-        populate_by_name=True,
-    )
-    limit: Annotated[int | float, Field(examples=[50])]
-    merchants: list[SdkManagedMerchantResponse]
-    offset: Annotated[int | float, Field(examples=[0])]
-    total: Annotated[int | float, Field(examples=[1])]
